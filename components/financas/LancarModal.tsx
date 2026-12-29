@@ -114,6 +114,8 @@ export function LancarConteudo({ config, onFechar }: { config: AbrirLancar; onFe
     const aoTeclar = (e: KeyboardEvent) => {
       const alvo = e.target as HTMLElement | null;
       if (alvo && (alvo.tagName === 'INPUT' || alvo.tagName === 'TEXTAREA')) return;
+      // Enter em um botão focado já aciona o botão; não salva por cima.
+      if (e.key === 'Enter' && alvo?.getAttribute?.('role') === 'button') return;
       if (/^[0-9]$/.test(e.key)) aoTocarTecla(e.key);
       else if (e.key === 'Backspace') aoTocarTecla('apagar');
       else if (e.key === 'Enter') salvarRef.current();

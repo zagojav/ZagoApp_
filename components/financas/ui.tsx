@@ -478,7 +478,7 @@ export function Valor({ centavos, tipo = 'neutro', v = 'subtitulo', corFixa, est
   }
   const cor = corFixa ?? (tipo === 'receita' ? tk.receita : tipo === 'despesa' ? tk.despesa : tema.text);
   return (
-    <Text accessibilityLabel={rotulo} style={[VARIANTES[v], { color: cor }, estilo]}>
+    <Text accessibilityLabel={rotulo} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={[VARIANTES[v], { color: cor }, estilo]}>
       {texto}
     </Text>
   );
