@@ -1,10 +1,14 @@
-import { View, Text, TouchableOpacity, Pressable, Image, StyleSheet } from 'react-native';
+import { useRef, useState } from 'react';
+import { View, Text, TouchableOpacity, Pressable, Image, StyleSheet, ActivityIndicator } from 'react-native';
 import { DrawerContentScrollView, type DrawerContentComponentProps } from '@react-navigation/drawer';
 import { router } from 'expo-router';
 import { useActiveProfile } from '@/hooks/useActiveProfile';
 import { useFamily } from '@/hooks/useFamily';
 import { sairDaSessao } from '@/context/SessaoContext';
 import { PERSON_PROFILES } from '@/constants/personProfiles';
+import { PROFILE_THEMES } from '@/constants/profileTheme';
+import { parLegivel } from '@/utils/contraste';
+import { registrarErro } from '@/utils/erros';
 import { Radius, Spacing, shadow } from '@/constants/design';
 
 const DRAWER_TEXT_COLOR = '#FFFFFF';
@@ -12,16 +16,30 @@ const DRAWER_TEXT_COLOR = '#FFFFFF';
 export function AppDrawerContent(props: DrawerContentComponentProps) {
   const { activeProfileId, clearActiveProfile } = useActiveProfile();
   const { members } = useFamily();
-  const profile = activeProfileId ? PERSON_PROFILES[activeProfileId] : null;
+  const profile = activeProfileId ? PERSON_PROFILES[activeProfileId] ?? null : null;
   const member = members.find((m) => m.id === activeProfileId);
-  const bg = profile?.colors.primary ?? '#6f5947';
-  const hover = profile?.colors.hover ?? 'rgba(255,255,255,0.15)';
+  // Contraste AA: o branco sobre o rosa da Emanuella (#E83E8C) dava 3.8:1.
+  // Quando o texto não passa sobre `primary`, o fundo vira o `hover` da
+  // mesma paleta (e o destaque do item ativo passa a ser uma sombra).
+  const cores = profile
+    ? parLegivel([profile.colors.primary, profile.colors.hover], [DRAWER_TEXT_COLOR, PROFILE_THEMES[profile.id].text])
+    : { fundo: '#6f5947', texto: DRAWER_TEXT_COLOR };
+  const bg = cores.fundo;
+  const corTexto = cores.texto;
+  const hover = profile && bg !== profile.colors.hover ? profile.colors.hover : 'rgba(0,0,0,0.18)';
   const currentRoute = props.state.routeNames[props.state.index];
+  const [saindo, setSaindo] = useState(false);
+  const saindoRef = useRef(false);
 
   const handleSair = async () => {
-    await clearActiveProfile();
+    if (saindoRef.current) return; // trava toque duplo
+    saindoRef.current = true;
+    setSaindo(true);
+    // Limpar o perfil local não pode impedir de sair (antes, se falhasse, o
+    // botão parava ali sem fazer nada).
+    await clearActiveProfile().catch((e) => registrarErro('[AUTH]', 'limpar-perfil', e));
     // Encerra o login do perfil (o token). Não apaga nenhum dado.
-    await sairDaSessao().catch((e) => console.error('[AUTH]', JSON.stringify({ etapa: 'sair', codigo: e?.code })));
+    await sairDaSessao().catch((e) => registrarErro('[AUTH]', 'sair', e));
     router.replace('/(auth)/profile-select');
   };
 
@@ -37,14 +55,14 @@ export function AppDrawerContent(props: DrawerContentComponentProps) {
     <View style={[styles.container, { backgroundColor: bg }]}>
       <DrawerContentScrollView {...props} contentContainerStyle={styles.scrollContent} style={{ backgroundColor: bg }}>
         <View style={styles.logoBlock}>
-          <Text style={styles.logoTitle}>ZagoApp</Text>
+          <Text style={[styles.logoTitle, { color: corTexto }]}>ZagoApp</Text>
           {profile ? (
             <View style={styles.profileRow}>
               <Image
                 source={member?.photoUrl ? { uri: member.photoUrl } : profile.image}
                 style={[styles.profileAvatar, { borderColor: profile.colors.accent }]}
               />
-              <Text style={styles.logoSubtitle} numberOfLines={1}>
+              <Text style={[styles.logoSubtitle, { color: corTexto }]} numberOfLines={1}>
                 Olá, {profile.name}
               </Text>
             </View>
@@ -63,20 +81,37 @@ export function AppDrawerContent(props: DrawerContentComponentProps) {
                   pressed && !isActive && { backgroundColor: hover, opacity: 0.75 },
                 ]}
                 onPress={() => props.navigation.navigate(item.screen)}
+                accessibilityRole="button"
+                accessibilityLabel={item.label}
+                accessibilityState={{ selected: isActive }}
               >
                 {/* Largura fixa no ícone: os rótulos ficam todos na mesma
                     coluna, em vez de dançarem conforme a largura do emoji. */}
                 <Text style={styles.itemIcon}>{item.icon}</Text>
-                <Text style={[styles.itemText, isActive && styles.itemTextActive]}>{item.label}</Text>
+                <Text style={[styles.itemText, { color: corTexto }, isActive && styles.itemTextActive]}>{item.label}</Text>
               </Pressable>
             );
           })}
         </View>
       </DrawerContentScrollView>
 
-      <TouchableOpacity style={styles.sairBtn} onPress={handleSair} activeOpacity={0.85}>
-        <Text style={styles.sairIcon}>🚪</Text>
-        <Text style={styles.sairText}>Sair</Text>
+      <TouchableOpacity
+        style={styles.sairBtn}
+        onPress={handleSair}
+        disabled={saindo}
+        activeOpacity={0.85}
+        accessibilityRole="button"
+        accessibilityLabel="Sair do perfil"
+        accessibilityState={{ busy: saindo }}
+      >
+        {saindo ? (
+          <ActivityIndicator color="#fff" />
+        ) : (
+          <>
+            <Text style={styles.sairIcon}>🚪</Text>
+            <Text style={styles.sairText}>Sair</Text>
+          </>
+        )}
       </TouchableOpacity>
     </View>
   );
@@ -102,7 +137,7 @@ const styles = StyleSheet.create({
   },
   profileRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm + 2, marginTop: Spacing.md },
   profileAvatar: { width: 32, height: 32, borderRadius: 16, borderWidth: 2 },
-  logoSubtitle: { flex: 1, fontSize: 14, color: DRAWER_TEXT_COLOR, opacity: 0.9, fontWeight: '500' },
+  logoSubtitle: { flex: 1, fontSize: 14, color: DRAWER_TEXT_COLOR, fontWeight: '500' },
   itemsBlock: { paddingHorizontal: Spacing.md },
   item: {
     flexDirection: 'row',
@@ -113,14 +148,16 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.xs,
   },
   itemIcon: { fontSize: 17, lineHeight: 22, width: 28, textAlign: 'center', marginRight: Spacing.sm + 2 },
-  itemText: { flex: 1, fontSize: 15, color: DRAWER_TEXT_COLOR, fontWeight: '500', opacity: 0.85 },
-  itemTextActive: { fontWeight: '700', opacity: 1 },
+  // Sem opacidade: branco a 85% sobre as cores médias caía abaixo de AA.
+  itemText: { flex: 1, fontSize: 15, color: DRAWER_TEXT_COLOR, fontWeight: '500' },
+  itemTextActive: { fontWeight: '700' },
   sairBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     margin: Spacing.lg,
     paddingVertical: Spacing.md + 2,
+    minHeight: 48,
     borderRadius: Radius.md,
     backgroundColor: '#C0392B',
     ...shadow(1),
