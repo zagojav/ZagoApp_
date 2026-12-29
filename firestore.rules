@@ -1,44 +1,29 @@
 rules_version = '2';
 
 // =============================================================================
-// ZagoApp — regras do Firestore
+// ZagoApp — regras do Firestore (Fase 0: login por perfil)
 // =============================================================================
 //
-// LEIA ISTO ANTES DE MEXER — o que estas regras conseguem e o que NÃO conseguem.
+// COMO O LOGIN FUNCIONA AGORA
+//   • O PIN é conferido no servidor (/api/entrar, Vercel) contra
+//     scrypt(sha256(PIN)) com sal guardado em `segredos_pin`, que o app não lê.
+//   • O servidor devolve um custom token: uid = id do perfil ('vander'...),
+//     claim `familia: true`. É isso que `familia()` e `dono()` conferem.
 //
-// O app usa UMA sessão anônima compartilhada para a família inteira
-// (`signInAnonymously` em hooks/useAuth.ts). Isso tem uma consequência que
-// nenhuma regra consegue contornar:
+// TRANSIÇÃO (até o passo 7)
+//   • `anonimoLegado()` mantém funcionando o APK antigo, que ainda entra
+//     anônimo e confere o PIN por users/{id}.pinHash. No passo 7 ela passa a
+//     devolver false e o login anônimo é desligado no Console.
 //
-//   • `request.auth.uid` é o id da sessão anônima do aparelho, NÃO é a pessoa.
-//     Amanda e Guilherme no mesmo celular têm o mesmo uid; a mesma pessoa em
-//     dois aparelhos tem uids diferentes.
-//
-//   • Por isso NÃO é possível escrever `request.auth.uid == resource.data.userId`.
-//     O campo `userId` guarda um slug ('amanda', 'lucas'), e o uid é um hash
-//     aleatório do Firebase. A comparação nunca daria verdadeira, e o efeito
-//     prático seria trancar todo mundo para fora dos próprios dados.
-//
-//   • O PIN de 4 dígitos é uma tranca de INTERFACE ("quem está usando o
-//     aparelho agora"), não de autorização. O app lê `pinHash` no cliente para
-//     comparar (app/(auth)/pin-entry.tsx), então bloquear a leitura desse
-//     campo quebraria o login. Vale lembrar que sha256 de 4 dígitos tem só
-//     10.000 possibilidades — o hash não protege de verdade contra quem tem
-//     o documento em mãos.
-//
-// O QUE ESTAS REGRAS FAZEM, ENTÃO:
-//   1. Negam tudo por padrão (não existe mais `match /{document=**}` liberado).
-//   2. Liberam só as collections que o app realmente usa, operação por operação.
-//   3. Validam tipo, campos obrigatórios e tamanho em toda escrita, para um
-//      documento malformado não conseguir entrar.
-//   4. Impedem escalação de privilégio: ninguém muda `role` ou `familyId`.
-//   5. Impedem apagar o que é semente do app (famílias, usuários, pets).
-//
-// O QUE FALTA PARA PROTEÇÃO DE VERDADE (fora do alcance de um arquivo de regras):
-//   • Conta Firebase por pessoa (e-mail/senha ou custom token). É o que
-//     destrava privacidade real entre perfis e a regra do item 3 do checklist.
-//   • App Check, para que só o app de vocês consiga falar com o projeto.
-//     Precisa ser ativado no Console do Firebase — ver docs/seguranca.md.
+// O QUE AS REGRAS GARANTEM PARA QUEM ENTRA PELO TOKEN
+//   1. Nega tudo por padrão; libera só as coleções usadas, operação por operação.
+//   2. Finanças (usuarios/{id}/financas/**): só o próprio perfil.
+//   3. Lembretes, Minhas Tarefas e Calendário: só o dono do documento.
+//   4. Listas, Pets, Afazeres, Família: qualquer perfil da família.
+//   5. users: cada perfil muda só a própria foto; PIN só pelo servidor;
+//      ninguém muda `role` ou `familyId`, ninguém apaga perfil.
+//   6. Valida tipo, campos e tamanho em toda escrita.
+//   Testes: npm run test:regras (emulador).
 // =============================================================================
 
 service cloud.firestore {
@@ -67,6 +52,15 @@ service cloud.firestore {
     // Quem pode usar as áreas da família (Listas, Pets, Afazeres...).
     function membro() {
       return familia() || anonimoLegado();
+    }
+
+    // Dados pessoais (lembretes, minhas tarefas, calendário): só o dono do
+    // documento pelo token novo. O anônimo legado segue como antes até o passo 7.
+    function donoDoDocumento() {
+      return anonimoLegado() || (familia() && resource.data.userId == request.auth.uid);
+    }
+    function donoDoNovo() {
+      return anonimoLegado() || (familia() && request.resource.data.userId == request.auth.uid);
     }
 
     // Dono de verdade: só o token do próprio perfil. Anônimo nunca é dono.
@@ -182,34 +176,34 @@ service cloud.firestore {
 
     // --- personal_tasks (Minhas Tarefas) -------------------------------------
     match /personal_tasks/{taskId} {
-      allow read: if membro();
-      allow create: if membro()
+      allow read: if donoDoDocumento();
+      allow create: if donoDoNovo()
                     && isPerson(request.resource.data.userId)
                     && str(request.resource.data.title, 300)
                     && request.resource.data.title.size() > 0
                     && request.resource.data.completed is bool;
-      allow update: if membro()
+      allow update: if donoDoDocumento()
                     && changed().hasOnly(['title', 'completed', 'completedAt'])
                     && str(request.resource.data.title, 300)
                     && request.resource.data.completed is bool;
-      allow delete: if membro();
+      allow delete: if donoDoDocumento();
     }
 
     // --- calendar_events -----------------------------------------------------
     match /calendar_events/{eventId} {
-      allow read: if membro();
-      allow create: if membro()
+      allow read: if donoDoDocumento();
+      allow create: if donoDoNovo()
                     && isPerson(request.resource.data.userId)
                     && str(request.resource.data.title, 200)
                     && str(request.resource.data.date, 10)
                     && str(request.resource.data.description, 2000)
                     && str(request.resource.data.time, 20);
-      allow update: if membro()
+      allow update: if donoDoDocumento()
                     && changed().hasOnly(['title', 'description', 'time', 'date'])
                     && str(request.resource.data.title, 200)
                     && str(request.resource.data.description, 2000)
                     && str(request.resource.data.time, 20);
-      allow delete: if membro();
+      allow delete: if donoDoDocumento();
     }
 
     // --- pets ----------------------------------------------------------------

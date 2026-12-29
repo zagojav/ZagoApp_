@@ -170,3 +170,32 @@ describe('documento users', () => {
     await assertFails(deleteDoc(doc(perfil('vander'), 'users', 'amanda')));
   });
 });
+
+describe('minhas tarefas e calendário são só do dono', () => {
+  beforeEach(async () => {
+    await ambiente.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'personal_tasks', 'pt-vander'), { userId: 'vander', title: 'Pagar luz', completed: false });
+      await setDoc(doc(db, 'calendar_events', 'ce-vander'), {
+        userId: 'vander', title: 'Médico', date: '2026-12-30', description: '', time: '10:00',
+      });
+    });
+  });
+  it('o dono lê, consulta e edita', async () => {
+    const db = perfil('vander');
+    await assertSucceeds(getDoc(doc(db, 'personal_tasks', 'pt-vander')));
+    await assertSucceeds(getDocs(query(collection(db, 'calendar_events'), where('userId', '==', 'vander'))));
+    await assertSucceeds(updateDoc(doc(db, 'personal_tasks', 'pt-vander'), { completed: true }));
+  });
+  it('outro perfil não lê, não edita e não cria em nome dele', async () => {
+    const db = perfil('amanda');
+    await assertFails(getDoc(doc(db, 'personal_tasks', 'pt-vander')));
+    await assertFails(getDoc(doc(db, 'calendar_events', 'ce-vander')));
+    await assertFails(updateDoc(doc(db, 'personal_tasks', 'pt-vander'), { completed: true }));
+    await assertFails(deleteDoc(doc(db, 'calendar_events', 'ce-vander')));
+    await assertFails(setDoc(doc(db, 'personal_tasks', 'falso'), { userId: 'vander', title: 'x', completed: false }));
+  });
+  it('anônimo antigo continua funcionando na transição', async () => {
+    await assertSucceeds(getDoc(doc(anonimo(), 'personal_tasks', 'pt-vander')));
+  });
+});
