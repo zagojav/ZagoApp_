@@ -5,6 +5,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { MarketSessionProvider } from '@/context/MarketSessionContext';
 import { APP_MAX_WIDTH } from '@/constants/design';
 import { AppErrorBoundary } from '@/components/error-boundary';
+import { SessaoProvider } from '@/context/SessaoContext';
+import { GuardaDeSessao } from '@/components/guarda-de-sessao';
 
 // O Expo Router procura um export chamado `ErrorBoundary` no layout e passa
 // a usá-lo para qualquer erro de renderização abaixo dele. Sem isso, um erro
@@ -24,13 +26,16 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
-        <MarketSessionProvider>
-          <View style={styles.frame}>
-            <View style={styles.column}>
-              <Stack screenOptions={{ headerShown: false }} />
+        <SessaoProvider>
+          <MarketSessionProvider>
+            <View style={styles.frame}>
+              <View style={styles.column}>
+                <Stack screenOptions={{ headerShown: false }} />
+                <GuardaDeSessao />
+              </View>
             </View>
-          </View>
-        </MarketSessionProvider>
+          </MarketSessionProvider>
+        </SessaoProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

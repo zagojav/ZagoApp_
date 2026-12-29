@@ -3,6 +3,7 @@ import { DrawerContentScrollView, type DrawerContentComponentProps } from '@reac
 import { router } from 'expo-router';
 import { useActiveProfile } from '@/hooks/useActiveProfile';
 import { useFamily } from '@/hooks/useFamily';
+import { sairDaSessao } from '@/context/SessaoContext';
 import { PERSON_PROFILES } from '@/constants/personProfiles';
 import { Radius, Spacing, shadow } from '@/constants/design';
 
@@ -19,6 +20,8 @@ export function AppDrawerContent(props: DrawerContentComponentProps) {
 
   const handleSair = async () => {
     await clearActiveProfile();
+    // Encerra o login do perfil (o token). Não apaga nenhum dado.
+    await sairDaSessao().catch((e) => console.error('[AUTH]', JSON.stringify({ etapa: 'sair', codigo: e?.code })));
     router.replace('/(auth)/profile-select');
   };
 

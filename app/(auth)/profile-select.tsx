@@ -1,16 +1,18 @@
 import { View, Text, StyleSheet, Image, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useFamily, type FamilyMember } from '@/hooks/useFamily';
+import { usePerfisPublicos } from '@/hooks/usePerfisPublicos';
+import type { PerfilPublico } from '@/services/api';
 import { PERSON_ORDER, PERSON_PROFILES } from '@/constants/personProfiles';
 import { Casa, Radius, Spacing, Type, shadow } from '@/constants/design';
 
 export default function ProfileSelectScreen() {
   const insets = useSafeAreaInsets();
-  const { members, loading, error } = useFamily();
+  // Antes do login o app não lê o banco: a lista vem do servidor (/api/perfis).
+  const { perfis: members, carregando: loading, erro: error, recarregar } = usePerfisPublicos();
 
-  const handleSelectProfile = (member: FamilyMember) => {
-    if (member.pinSet) {
+  const handleSelectProfile = (member: PerfilPublico) => {
+    if (member.pinDefinido) {
       router.push({ pathname: '/(auth)/pin-entry', params: { userId: member.id } });
     } else {
       router.push({ pathname: '/(auth)/pin-setup', params: { userId: member.id } });
@@ -28,7 +30,15 @@ export default function ProfileSelectScreen() {
         <View style={styles.errorBox}>
           <Text style={styles.errorTitle}>Não foi possível carregar os perfis</Text>
           <Text style={styles.errorMessage}>{error.message}</Text>
-          <Text style={styles.errorHint}>Confira sua conexão e tente recarregar a página.</Text>
+          <Text style={styles.errorHint}>Confira sua conexão e tente de novo.</Text>
+          <TouchableOpacity
+            style={styles.retry}
+            onPress={recarregar}
+            accessibilityRole="button"
+            accessibilityLabel="Tentar carregar os perfis de novo"
+          >
+            <Text style={styles.retryText}>Tentar de novo</Text>
+          </TouchableOpacity>
         </View>
       ) : loading ? (
         <ActivityIndicator size="large" color={Casa.accent} style={{ marginTop: Spacing.xxxl }} />
@@ -47,7 +57,7 @@ export default function ProfileSelectScreen() {
                   onPress={() => handleSelectProfile(member)}
                 >
                   <Image
-                    source={member.photoUrl ? { uri: member.photoUrl } : profile.image}
+                    source={member.fotoUrl ? { uri: member.fotoUrl } : profile.image}
                     style={[styles.avatar, { borderColor: profile.colors.accent }]}
                   />
                   <Text style={styles.name} numberOfLines={1}>{profile.name}</Text>
@@ -102,4 +112,6 @@ const styles = StyleSheet.create({
   errorTitle: { fontSize: 15, fontWeight: '700', color: Casa.ink, textAlign: 'center', marginBottom: Spacing.sm },
   errorMessage: { fontSize: 13, color: Casa.inkMuted, textAlign: 'center', marginBottom: Spacing.md },
   errorHint: { fontSize: 12, color: Casa.inkFaint, textAlign: 'center' },
+  retry: { marginTop: Spacing.md, minHeight: 44, justifyContent: 'center', alignSelf: 'center', paddingHorizontal: Spacing.lg },
+  retryText: { fontSize: 14, fontWeight: '700', color: Casa.ink, textDecorationLine: 'underline' },
 });

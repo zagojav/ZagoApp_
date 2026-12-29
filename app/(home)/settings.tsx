@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { router } from 'expo-router';
-import { hashPin, salvarPin, traduzirErroPin } from '@/utils/pin';
+import { alterarPin, traduzirErroPin } from '@/utils/pin';
 import { useActiveProfile } from '@/hooks/useActiveProfile';
 import { useFamily } from '@/hooks/useFamily';
 import { PinPad } from '@/components/pin-pad';
@@ -14,15 +14,16 @@ type Step = 'current' | 'new' | 'confirm' | 'done';
 
 export default function SettingsScreen() {
   const { activeProfileId } = useActiveProfile();
-  const { members, loading } = useFamily();
+  const { loading } = useFamily();
   const [step, setStep] = useState<Step>('current');
   const [newPin, setNewPin] = useState('');
+  // O PIN atual é conferido pelo servidor na hora de salvar (/api/alterar-pin).
+  const [pinAtual, setPinAtual] = useState('');
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
 
   const profile = activeProfileId ? PERSON_PROFILES[activeProfileId] : null;
-  const member = members.find((m) => m.id === activeProfileId);
 
   const goHome = () => router.replace('/(home)/inicio');
 
@@ -37,17 +38,11 @@ export default function SettingsScreen() {
 
   const theme = PROFILE_THEMES[profile.id];
 
-  const handleCurrentPin = async (value: string) => {
-    if (!member) return;
-    const hash = await hashPin(value);
-    if (hash === member.pinHash) {
-      setError('');
-      setStep('new');
-      setAttempt((a) => a + 1);
-    } else {
-      setError('PIN atual incorreto.');
-      setAttempt((a) => a + 1);
-    }
+  const handleCurrentPin = (value: string) => {
+    setPinAtual(value);
+    setError('');
+    setStep('new');
+    setAttempt((a) => a + 1);
   };
 
   const handleNewPin = (value: string) => {
@@ -65,16 +60,24 @@ export default function SettingsScreen() {
       setAttempt((a) => a + 1);
       return;
     }
-    if (!activeProfileId) return;
+    if (!activeProfileId || saving) return;
     setSaving(true);
     try {
-      await salvarPin(activeProfileId, value, false);
+      await alterarPin(activeProfileId, pinAtual, value);
+      setPinAtual('');
       setStep('done');
     } catch (erro) {
       const { mensagem, codigo } = traduzirErroPin(erro, 'trocar');
       setError(`${mensagem} (${codigo})`);
       setNewPin('');
-      setStep('new');
+      // PIN atual errado (ou bloqueio): volta para o primeiro passo.
+      if (codigo === 'pin-incorreto' || codigo === 'bloqueado') {
+        setPinAtual('');
+        setStep('current');
+      } else {
+        setStep('new');
+      }
+      setAttempt((a) => a + 1);
     } finally {
       setSaving(false);
     }

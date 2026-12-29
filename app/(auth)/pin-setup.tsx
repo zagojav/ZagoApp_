@@ -1,7 +1,8 @@
 import { useCallback, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Image, ActivityIndicator } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { salvarPin, traduzirErroPin } from '@/utils/pin';
+import { criarPin, traduzirErroPin } from '@/utils/pin';
+import { marcarPinCriado } from '@/hooks/usePerfisPublicos';
 import { useActiveProfile } from '@/hooks/useActiveProfile';
 import { PinPad } from '@/components/pin-pad';
 import { BotaoTrocarPerfil } from '@/components/botao-trocar-perfil';
@@ -71,9 +72,12 @@ export default function PinSetupScreen() {
     setError('');
     setCodigoErro('');
     try {
-      await salvarPin(profile.id, value, true);
+      // O servidor guarda o hash forte e já devolve o login do perfil.
+      await criarPin(profile.id, value);
+      marcarPinCriado(profile.id);
       await setActiveProfile(profile.id);
-      router.replace('/(home)/inicio');
+      // O início confere a sessão, prepara os dados e leva para a Home.
+      router.replace('/');
     } catch (erro) {
       const { mensagem, codigo } = traduzirErroPin(erro, 'criar');
       setError(mensagem);
@@ -105,7 +109,8 @@ export default function PinSetupScreen() {
         <PinPad
           key={attempt}
           accentColor={theme.fill}
-          textColor={theme.onPage} errorColor={theme.erro}
+          textColor={theme.onPage}
+          errorColor={theme.erro}
           onComplete={handleComplete}
           errorMessage={error}
         />

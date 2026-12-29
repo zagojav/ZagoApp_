@@ -1,7 +1,5 @@
-import { useEffect, useState } from 'react';
-import { onAuthStateChanged, signInAnonymously, type User } from 'firebase/auth';
-import { auth } from '@/services/firebase';
-import { withTimeout } from '@/utils/withTimeout';
+import type { User } from 'firebase/auth';
+import { useSessao } from '@/context/SessaoContext';
 
 interface UseAuthResult {
   user: User | null;
@@ -9,25 +7,10 @@ interface UseAuthResult {
   error: Error | null;
 }
 
+// Mantido pela compatibilidade: a sessão agora vem do SessaoContext (um
+// listener só para o app todo). O login anônimo não é mais feito aqui; o
+// usuário entra pelo PIN, que o servidor confere (/api/entrar).
 export function useAuth(): UseAuthResult {
-  const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
-      if (firebaseUser) {
-        setUser(firebaseUser);
-        setLoading(false);
-      } else {
-        withTimeout(signInAnonymously(auth), 10000, 'Não foi possível entrar. Tente recarregar a página.').catch((err) => {
-          setError(err instanceof Error ? err : new Error(String(err)));
-          setLoading(false);
-        });
-      }
-    });
-    return unsubscribe;
-  }, []);
-
-  return { user, loading, error };
+  const { usuario, carregando, erro } = useSessao();
+  return { user: usuario, loading: carregando, error: erro };
 }

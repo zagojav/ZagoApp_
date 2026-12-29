@@ -1,9 +1,9 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Image, ActivityIndicator } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useActiveProfile } from '@/hooks/useActiveProfile';
-import { useFamily } from '@/hooks/useFamily';
-import { hashPin } from '@/utils/pin';
+import { usePerfisPublicos } from '@/hooks/usePerfisPublicos';
+import { entrarComPin, traduzirErroPin } from '@/utils/pin';
 import { PinPad } from '@/components/pin-pad';
 import { BotaoTrocarPerfil } from '@/components/botao-trocar-perfil';
 import { PERSON_PROFILES } from '@/constants/personProfiles';
@@ -13,20 +13,24 @@ import type { PersonId } from '@/types/database';
 
 export default function PinEntryScreen() {
   const { userId } = useLocalSearchParams<{ userId: PersonId }>();
-  const { members, loading } = useFamily();
+  // Só para a foto: o PIN é conferido no servidor, não aqui.
+  const { perfis } = usePerfisPublicos();
   const { setActiveProfile } = useActiveProfile();
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [checking, setChecking] = useState(false);
+  const [codigoErro, setCodigoErro] = useState('');
+  const conferindoRef = useRef(false);
 
   // Voltar limpa dígitos (remonta o teclado) e a mensagem de erro.
   const limparTela = useCallback(() => {
     setError('');
+    setCodigoErro('');
     setAttempt((a) => a + 1);
   }, []);
 
   const profile = userId ? PERSON_PROFILES[userId] : null;
-  const member = members.find((m) => m.id === userId);
+  const fotoUrl = perfis.find((p) => p.id === userId)?.fotoUrl ?? null;
 
   if (!profile) {
     return (
@@ -40,25 +44,26 @@ export default function PinEntryScreen() {
   const theme = PROFILE_THEMES[profile.id];
 
   const handleComplete = async (value: string) => {
-    if (!member || checking) return;
+    // Trava contra conferência dupla (toque rápido).
+    if (conferindoRef.current) return;
+    conferindoRef.current = true;
     setChecking(true);
     setError('');
+    setCodigoErro('');
     try {
-      const hash = await hashPin(value);
-      if (hash === member.pinHash) {
-        await setActiveProfile(profile.id);
-        router.replace('/(home)/inicio');
-        return;
-      }
-      setError('PIN incorreto. Tente de novo.');
-      setAttempt((a) => a + 1);
+      await entrarComPin(profile.id, value);
+      await setActiveProfile(profile.id);
+      // O início confere a sessão, prepara os dados e leva para a Home.
+      router.replace('/');
     } catch (erro) {
-      // Antes um erro aqui sumia sem aviso e o teclado ficava preso.
-      console.error('[PIN]', JSON.stringify({ etapa: 'conferir', mensagem: erro instanceof Error ? erro.message : String(erro) }));
-      setError('Erro inesperado. Tente de novo.');
+      const { mensagem, codigo } = traduzirErroPin(erro, 'entrar');
+      setError(mensagem);
+      // PIN incorreto é erro do dia a dia: sem código técnico na tela.
+      setCodigoErro(codigo === 'pin-incorreto' ? '' : codigo);
       setAttempt((a) => a + 1);
-    } finally {
       setChecking(false);
+    } finally {
+      conferindoRef.current = false;
     }
   };
 
@@ -66,13 +71,13 @@ export default function PinEntryScreen() {
     <View style={[styles.container, { backgroundColor: theme.page }]}>
       <BotaoTrocarPerfil cor={theme.onPage} aoVoltar={limparTela} desabilitado={checking} />
       <Image
-        source={member?.photoUrl ? { uri: member.photoUrl } : profile.image}
+        source={fotoUrl ? { uri: fotoUrl } : profile.image}
         style={[styles.avatar, { borderColor: theme.fill }]}
       />
       <Text style={[styles.title, { color: theme.onPage }]}>{profile.name}</Text>
       <Text style={[styles.subtitle, { color: theme.textOnPage }]}>Digite seu PIN</Text>
 
-      {loading || checking ? (
+      {checking ? (
         <View style={styles.padPlaceholder}>
           <ActivityIndicator size="large" color={theme.fill} />
         </View>
@@ -80,11 +85,16 @@ export default function PinEntryScreen() {
         <PinPad
           key={attempt}
           accentColor={theme.fill}
-          textColor={theme.onPage} errorColor={theme.erro}
+          textColor={theme.onPage}
+          errorColor={theme.erro}
           onComplete={handleComplete}
           errorMessage={error}
         />
       )}
+
+      {codigoErro ? (
+        <Text style={[styles.codigoErro, { color: theme.textOnPage }]}>código: {codigoErro}</Text>
+      ) : null}
     </View>
   );
 }
@@ -103,4 +113,5 @@ const styles = StyleSheet.create({
   subtitle: { fontSize: 14, marginBottom: Spacing.xl, textAlign: 'center', fontWeight: '500' },
   /** Mesma altura do teclado, para a tela não "pular" durante a checagem. */
   padPlaceholder: { height: 282, justifyContent: 'center', alignItems: 'center' },
+  codigoErro: { marginTop: Spacing.sm, fontSize: 11 },
 });

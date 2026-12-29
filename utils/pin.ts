@@ -1,74 +1,90 @@
-import * as Crypto from 'expo-crypto';
-import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
-import { auth, db } from '@/services/firebase';
+import { signInWithCustomToken } from 'firebase/auth';
+import { auth } from '@/services/firebase';
+import { chamarApi } from '@/services/api';
 import { withTimeout } from '@/utils/withTimeout';
 import type { PersonId } from '@/types/database';
 
-export async function hashPin(pin: string): Promise<string> {
-  return Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, pin);
+// Fase 0: o PIN é conferido no SERVIDOR (/api/entrar). O app não lê mais o
+// hash de ninguém; só recebe um token de login do próprio perfil.
+
+const TEMPO_LIMITE_MS = 10000;
+
+async function entrarComToken(token: string): Promise<void> {
+  await withTimeout(signInWithCustomToken(auth, token), TEMPO_LIMITE_MS, 'O login demorou para responder.');
 }
 
-/** Tempo máximo para o servidor confirmar a gravação do PIN. */
-const TEMPO_LIMITE_GRAVACAO_MS = 10000;
-
-/**
- * Espera o login anônimo terminar antes de gravar. Sem isso, uma gravação
- * feita logo ao abrir o app pode sair sem usuário e ser negada pelas regras.
- */
-async function aguardarSessao(): Promise<void> {
-  await withTimeout(auth.authStateReady(), TEMPO_LIMITE_GRAVACAO_MS, 'Sessão demorou para ficar pronta.');
-  if (!auth.currentUser) {
-    throw Object.assign(new Error('Nenhum usuário autenticado.'), { code: 'auth/no-current-user' });
-  }
+/** Confere o PIN no servidor e entra no perfil. */
+export async function entrarComPin(perfilId: PersonId, pin: string): Promise<void> {
+  const { token } = await chamarApi<{ token: string }>('/api/entrar', { metodo: 'POST', corpo: { perfilId, pin } });
+  await entrarComToken(token);
 }
 
-/**
- * Grava o hash do PIN no documento `users/{perfilId}` com updateDoc.
- * `marcarPinSet` liga o `pinSet` (primeira criação); na troca de PIN em
- * Configurações ele já está ligado e não precisa ir junto.
- */
-export async function salvarPin(perfilId: PersonId, pin: string, marcarPinSet: boolean): Promise<void> {
-  await aguardarSessao();
-  const pinHash = await hashPin(pin);
-  await withTimeout(
-    updateDoc(doc(db, 'users', perfilId), {
-      pinHash,
-      ...(marcarPinSet ? { pinSet: true } : {}),
-      updatedAt: serverTimestamp(),
-    }),
-    TEMPO_LIMITE_GRAVACAO_MS,
-    'O servidor não respondeu a tempo.'
-  );
+/** Cria o primeiro PIN (só funciona se o perfil ainda não tem) e já entra. */
+export async function criarPin(perfilId: PersonId, pin: string): Promise<void> {
+  const { token } = await chamarApi<{ token: string }>('/api/criar-pin', { metodo: 'POST', corpo: { perfilId, pin } });
+  await entrarComToken(token);
+}
+
+/** Troca o PIN; exige o atual. */
+export async function alterarPin(perfilId: PersonId, pinAtual: string, pinNovo: string): Promise<void> {
+  await chamarApi('/api/alterar-pin', { metodo: 'POST', corpo: { perfilId, pinAtual, pinNovo } });
 }
 
 export interface ErroPinTraduzido {
   /** Texto amigável para a família. */
   mensagem: string;
-  /** Código técnico curto (ex: permission-denied), mostrado em letra pequena. */
+  /** Código técnico curto (ex: pin-incorreto), mostrado em letra pequena. */
   codigo: string;
 }
 
+function minutos(segundos: unknown): number {
+  return Math.max(1, Math.ceil((typeof segundos === 'number' ? segundos : 900) / 60));
+}
+
 /**
- * Converte qualquer erro do Firebase numa mensagem por tipo e loga com o
- * prefixo [PIN]. O log leva só código e mensagem técnica: nunca o PIN,
- * nunca o hash, nunca o nome da pessoa.
+ * Converte qualquer erro (API, rede, Firebase) numa mensagem por tipo e loga
+ * com o prefixo [PIN]. O log leva só código e mensagem técnica: nunca o PIN,
+ * nunca o hash, nunca o token.
  */
 export function traduzirErroPin(erro: unknown, etapa: string): ErroPinTraduzido {
-  const bruto = erro as { code?: unknown; message?: unknown } | null;
+  const bruto = erro as { code?: unknown; message?: unknown; extra?: Record<string, unknown> } | null;
   const codigoBruto = typeof bruto?.code === 'string' ? bruto.code : 'desconhecido';
-  // O Firestore manda "permission-denied"; o Auth manda "auth/xyz". Fica só a parte final.
   const codigo = codigoBruto.replace(/^firestore\//, '');
   const mensagemTecnica = typeof bruto?.message === 'string' ? bruto.message : String(erro);
+  const extra = bruto?.extra ?? {};
 
   console.error('[PIN]', JSON.stringify({ etapa, codigo, mensagem: mensagemTecnica }));
 
-  if (codigo === 'permission-denied') {
-    return { mensagem: 'Sem permissão pra salvar. Avise o Zago.', codigo };
+  switch (codigo) {
+    case 'pin-incorreto': {
+      const restam = extra.tentativasRestantes;
+      return {
+        mensagem:
+          typeof restam === 'number' && restam <= 2
+            ? `PIN incorreto. ${restam === 1 ? 'Resta 1 tentativa' : `Restam ${restam} tentativas`}.`
+            : 'PIN incorreto. Tente de novo.',
+        codigo,
+      };
+    }
+    case 'bloqueado':
+      return { mensagem: `Muitas tentativas erradas. Tente de novo em ${minutos(extra.tentarEmSegundos)} min.`, codigo };
+    case 'pin-ja-existe':
+      return { mensagem: 'Este perfil já tem PIN. Volte e entre com ele.', codigo };
+    case 'pin-nao-definido':
+      return { mensagem: 'Este perfil ainda não tem PIN. Avise o Zago.', codigo };
+    case 'servidor-sem-chave':
+    case 'permission-denied':
+      return { mensagem: 'Sem permissão pra salvar. Avise o Zago.', codigo };
+    case 'sem-conexao':
+    case 'timeout':
+    case 'unavailable':
+    case 'deadline-exceeded':
+    case 'auth/network-request-failed':
+      return { mensagem: 'Sem conexão com o servidor. Tente de novo.', codigo };
+    case 'dados-invalidos':
+      return { mensagem: 'O PIN precisa ter 4 números.', codigo };
   }
-  if (codigo === 'unavailable' || codigo === 'timeout' || codigo === 'deadline-exceeded' || codigo === 'auth/network-request-failed') {
-    return { mensagem: 'Sem conexão com o servidor. Tente de novo.', codigo };
-  }
-  if (codigo === 'unauthenticated' || codigo === 'auth/no-current-user' || codigo.startsWith('auth/')) {
+  if (codigo === 'unauthenticated' || codigo.startsWith('auth/')) {
     return { mensagem: 'Sessão expirou. Recarregue o app.', codigo };
   }
   return { mensagem: 'Erro inesperado.', codigo };
