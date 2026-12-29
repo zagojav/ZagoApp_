@@ -1,4 +1,7 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { collection, getDocs, limit, query } from 'firebase/firestore';
+import { db } from '@/services/firebase';
+import { withTimeout } from '@/utils/withTimeout';
 import { ActivityIndicator, ScrollView, Text, TouchableOpacity, View, StyleSheet } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,7 +23,7 @@ const ROTA: Record<PassoProgresso['id'], string> = {
   foto: '/(home)/inicio',
   afazer: '/(home)/afazeres',
   lista: '/listas/mercado',
-  lancamento: '/(home)/inicio',
+  lancamento: '/(home)/financas',
 };
 
 /** "Começar aqui": checklist de primeiros passos do perfil, com a barra de progresso. */
@@ -31,6 +34,18 @@ export default function ComecarScreen() {
   const { members, loading: carregandoFamilia, error: erroFamilia } = useFamily();
   const { activities, loading: carregandoAfazeres, error: erroAfazeres } = useSharedActivities();
   const { itens, loading: carregandoItens, error: erroItens } = useItensMercado();
+  // "Primeiro lançamento": basta existir 1 transação (lê 1 documento só).
+  const [fezLancamento, setFezLancamento] = useState(false);
+  useEffect(() => {
+    if (!activeProfileId || !FINANCAS_DISPONIVEL) return;
+    let ativo = true;
+    withTimeout(getDocs(query(collection(db, 'usuarios', activeProfileId, 'financas', 'dados', 'transacoes'), limit(1))), 10000)
+      .then((r) => ativo && setFezLancamento(!r.empty))
+      .catch((e: { code?: string }) => console.error('[COMECAR]', JSON.stringify({ etapa: 'lancamento', codigo: e?.code })));
+    return () => {
+      ativo = false;
+    };
+  }, [activeProfileId]);
 
   const progresso = useMemo(() => {
     if (!activeProfileId) return null;
@@ -41,9 +56,9 @@ export default function ComecarScreen() {
       criouAfazer: activities.some((a) => a.createdBy === activeProfileId),
       criouItemDeLista: itens.some((i) => i.addedBy === activeProfileId),
       financasDisponivel: FINANCAS_DISPONIVEL,
-      fezLancamento: false,
+      fezLancamento,
     });
-  }, [activeProfileId, members, activities, itens]);
+  }, [activeProfileId, members, activities, itens, fezLancamento]);
 
   if (carregandoPerfil || !activeProfileId || !progresso) {
     return (

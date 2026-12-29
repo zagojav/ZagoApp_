@@ -9,4 +9,4 @@
  * contas em `components/hoje/BlocoHoje.tsx` (propriedade `contas`) e os
  * lançamentos em `components/busca/BuscaGlobal.tsx`.
  */
-export const FINANCAS_DISPONIVEL = false;
+export const FINANCAS_DISPONIVEL = true;
