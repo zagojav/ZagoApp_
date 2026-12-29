@@ -110,7 +110,8 @@ export default function AfazeresScreen() {
       let changed = false;
 
       for (const { activity, missedDates } of overdue) {
-        const responsibleName = activity.assignedTo ? PERSON_PROFILES[activity.assignedTo].name : '';
+        // assignedTo fora da lista (documento editado à mão) quebrava a Home.
+        const responsibleName = activity.assignedTo ? PERSON_PROFILES[activity.assignedTo]?.name ?? '' : '';
         for (const dateKey of missedDates) {
           const flagKey = `${activity.id}|${dateKey}`;
           if (notifiedSet.has(flagKey)) continue;
