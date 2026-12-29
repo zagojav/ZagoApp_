@@ -89,11 +89,15 @@ service cloud.firestore {
                     && isPerson(userId)
                     && str(request.resource.data.name, 60)
                     && request.resource.data.role in ['admin', 'member'];
+      // Usa .get(campo, null) de propósito: ler direto um campo que NÃO existe
+      // no documento é erro nas regras, e erro vira "permission-denied".
+      // Era isso que travava o PIN do Vander e da Renata: o documento deles
+      // não tem `photoUrl` (nunca subiram foto), então toda gravação era negada.
       allow update: if signedIn()
                     && changed().hasOnly(['pinHash', 'pinSet', 'photoUrl', 'updatedAt'])
-                    && strOrNull(request.resource.data.pinHash, 128)
-                    && request.resource.data.pinSet is bool
-                    && strOrNull(request.resource.data.photoUrl, 500);
+                    && strOrNull(request.resource.data.get('pinHash', null), 128)
+                    && request.resource.data.get('pinSet', false) is bool
+                    && strOrNull(request.resource.data.get('photoUrl', null), 500);
       allow delete: if false;
     }
 

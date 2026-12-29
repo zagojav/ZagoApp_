@@ -1,11 +1,10 @@
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Image, ActivityIndicator } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
-import { db } from '@/services/firebase';
-import { hashPin } from '@/utils/pin';
+import { salvarPin, traduzirErroPin } from '@/utils/pin';
 import { useActiveProfile } from '@/hooks/useActiveProfile';
 import { PinPad } from '@/components/pin-pad';
+import { BotaoTrocarPerfil } from '@/components/botao-trocar-perfil';
 import { PERSON_PROFILES } from '@/constants/personProfiles';
 import { PROFILE_THEMES } from '@/constants/profileTheme';
 import { Casa, Spacing, shadow } from '@/constants/design';
@@ -19,14 +18,27 @@ export default function PinSetupScreen() {
   const [step, setStep] = useState<Step>('create');
   const [firstPin, setFirstPin] = useState('');
   const [error, setError] = useState('');
+  const [codigoErro, setCodigoErro] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
+  // Trava contra gravação dupla (toque rápido ou efeito disparando duas vezes).
+  const gravandoRef = useRef(false);
+
+  // Voltar limpa dígitos (remonta o teclado) e a mensagem de erro.
+  const limparTela = useCallback(() => {
+    setError('');
+    setCodigoErro('');
+    setFirstPin('');
+    setStep('create');
+    setAttempt((a) => a + 1);
+  }, []);
 
   const profile = userId ? PERSON_PROFILES[userId] : null;
 
   if (!profile) {
     return (
       <View style={[styles.container, { backgroundColor: Casa.page }]}>
+        <BotaoTrocarPerfil cor={Casa.ink} />
         <Text style={[styles.title, { color: Casa.ink }]}>Perfil não encontrado</Text>
       </View>
     );
@@ -38,6 +50,7 @@ export default function PinSetupScreen() {
     if (step === 'create') {
       setFirstPin(value);
       setError('');
+      setCodigoErro('');
       setStep('confirm');
       setAttempt((a) => a + 1);
       return;
@@ -45,34 +58,38 @@ export default function PinSetupScreen() {
 
     if (value !== firstPin) {
       setError('Os PINs não coincidem. Vamos tentar de novo.');
+      setCodigoErro('');
       setFirstPin('');
       setStep('create');
       setAttempt((a) => a + 1);
       return;
     }
 
+    if (gravandoRef.current) return;
+    gravandoRef.current = true;
     setSaving(true);
     setError('');
+    setCodigoErro('');
     try {
-      const pinHash = await hashPin(value);
-      await updateDoc(doc(db, 'users', profile.id), {
-        pinHash,
-        pinSet: true,
-        updatedAt: serverTimestamp(),
-      });
+      await salvarPin(profile.id, value, true);
       await setActiveProfile(profile.id);
       router.replace('/(home)/inicio');
-    } catch {
-      setError('Não foi possível salvar o PIN. Verifique sua conexão.');
+    } catch (erro) {
+      const { mensagem, codigo } = traduzirErroPin(erro, 'criar');
+      setError(mensagem);
+      setCodigoErro(codigo);
       setSaving(false);
       setFirstPin('');
       setStep('create');
       setAttempt((a) => a + 1);
+    } finally {
+      gravandoRef.current = false;
     }
   };
 
   return (
     <View style={[styles.container, { backgroundColor: theme.page }]}>
+      <BotaoTrocarPerfil cor={theme.onPage} aoVoltar={limparTela} desabilitado={saving} />
       <Image source={profile.image} style={[styles.avatar, { borderColor: theme.fill }]} />
       <Text style={[styles.title, { color: theme.onPage }]}>Oi, {profile.name}!</Text>
       <Text style={[styles.subtitle, { color: theme.textOnPage }]}>
@@ -80,8 +97,9 @@ export default function PinSetupScreen() {
       </Text>
 
       {saving ? (
-        <View style={styles.padPlaceholder}>
+        <View style={styles.padPlaceholder} accessibilityLabel="Salvando PIN">
           <ActivityIndicator size="large" color={theme.fill} />
+          <Text style={[styles.savingText, { color: theme.textOnPage }]}>Salvando…</Text>
         </View>
       ) : (
         <PinPad
@@ -92,6 +110,10 @@ export default function PinSetupScreen() {
           errorMessage={error}
         />
       )}
+
+      {codigoErro ? (
+        <Text style={[styles.codigoErro, { color: theme.textOnPage }]}>código: {codigoErro}</Text>
+      ) : null}
     </View>
   );
 }
@@ -109,4 +131,6 @@ const styles = StyleSheet.create({
   title: { fontSize: 24, fontWeight: '700', marginBottom: Spacing.xs, letterSpacing: 0.3 },
   subtitle: { fontSize: 14, marginBottom: Spacing.xl, textAlign: 'center', fontWeight: '500' },
   padPlaceholder: { height: 282, justifyContent: 'center', alignItems: 'center' },
+  savingText: { marginTop: Spacing.md, fontSize: 13, fontWeight: '500' },
+  codigoErro: { marginTop: Spacing.sm, fontSize: 11 },
 });

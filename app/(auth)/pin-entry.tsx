@@ -1,10 +1,11 @@
-import { useState } from 'react';
-import { View, Text, StyleSheet, Image, ActivityIndicator, TouchableOpacity } from 'react-native';
+import { useCallback, useState } from 'react';
+import { View, Text, StyleSheet, Image, ActivityIndicator } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useActiveProfile } from '@/hooks/useActiveProfile';
 import { useFamily } from '@/hooks/useFamily';
 import { hashPin } from '@/utils/pin';
 import { PinPad } from '@/components/pin-pad';
+import { BotaoTrocarPerfil } from '@/components/botao-trocar-perfil';
 import { PERSON_PROFILES } from '@/constants/personProfiles';
 import { PROFILE_THEMES } from '@/constants/profileTheme';
 import { Casa, Spacing, shadow } from '@/constants/design';
@@ -18,12 +19,19 @@ export default function PinEntryScreen() {
   const [attempt, setAttempt] = useState(0);
   const [checking, setChecking] = useState(false);
 
+  // Voltar limpa dígitos (remonta o teclado) e a mensagem de erro.
+  const limparTela = useCallback(() => {
+    setError('');
+    setAttempt((a) => a + 1);
+  }, []);
+
   const profile = userId ? PERSON_PROFILES[userId] : null;
   const member = members.find((m) => m.id === userId);
 
   if (!profile) {
     return (
       <View style={[styles.container, { backgroundColor: Casa.page }]}>
+        <BotaoTrocarPerfil cor={Casa.ink} />
         <Text style={[styles.title, { color: Casa.ink }]}>Perfil não encontrado</Text>
       </View>
     );
@@ -32,7 +40,7 @@ export default function PinEntryScreen() {
   const theme = PROFILE_THEMES[profile.id];
 
   const handleComplete = async (value: string) => {
-    if (!member) return;
+    if (!member || checking) return;
     setChecking(true);
     setError('');
     try {
@@ -44,6 +52,11 @@ export default function PinEntryScreen() {
       }
       setError('PIN incorreto. Tente de novo.');
       setAttempt((a) => a + 1);
+    } catch (erro) {
+      // Antes um erro aqui sumia sem aviso e o teclado ficava preso.
+      console.error('[PIN]', JSON.stringify({ etapa: 'conferir', mensagem: erro instanceof Error ? erro.message : String(erro) }));
+      setError('Erro inesperado. Tente de novo.');
+      setAttempt((a) => a + 1);
     } finally {
       setChecking(false);
     }
@@ -51,6 +64,7 @@ export default function PinEntryScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.page }]}>
+      <BotaoTrocarPerfil cor={theme.onPage} aoVoltar={limparTela} desabilitado={checking} />
       <Image
         source={member?.photoUrl ? { uri: member.photoUrl } : profile.image}
         style={[styles.avatar, { borderColor: theme.fill }]}
@@ -71,10 +85,6 @@ export default function PinEntryScreen() {
           errorMessage={error}
         />
       )}
-
-      <TouchableOpacity style={styles.backLink} onPress={() => router.replace('/(auth)/profile-select')} activeOpacity={0.7}>
-        <Text style={[styles.backLinkText, { color: theme.textOnPage }]}>Trocar de perfil</Text>
-      </TouchableOpacity>
     </View>
   );
 }
@@ -93,6 +103,4 @@ const styles = StyleSheet.create({
   subtitle: { fontSize: 14, marginBottom: Spacing.xl, textAlign: 'center', fontWeight: '500' },
   /** Mesma altura do teclado, para a tela não "pular" durante a checagem. */
   padPlaceholder: { height: 282, justifyContent: 'center', alignItems: 'center' },
-  backLink: { marginTop: Spacing.xl, paddingVertical: Spacing.sm, paddingHorizontal: Spacing.md },
-  backLinkText: { fontSize: 13, fontWeight: '600', textDecorationLine: 'underline' },
 });

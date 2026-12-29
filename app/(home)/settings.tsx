@@ -1,9 +1,7 @@
 import { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { router } from 'expo-router';
-import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
-import { db } from '@/services/firebase';
-import { hashPin } from '@/utils/pin';
+import { hashPin, salvarPin, traduzirErroPin } from '@/utils/pin';
 import { useActiveProfile } from '@/hooks/useActiveProfile';
 import { useFamily } from '@/hooks/useFamily';
 import { PinPad } from '@/components/pin-pad';
@@ -70,14 +68,11 @@ export default function SettingsScreen() {
     if (!activeProfileId) return;
     setSaving(true);
     try {
-      const pinHash = await hashPin(value);
-      await updateDoc(doc(db, 'users', activeProfileId), {
-        pinHash,
-        updatedAt: serverTimestamp(),
-      });
+      await salvarPin(activeProfileId, value, false);
       setStep('done');
-    } catch {
-      setError('Não foi possível salvar. Tente novamente.');
+    } catch (erro) {
+      const { mensagem, codigo } = traduzirErroPin(erro, 'trocar');
+      setError(`${mensagem} (${codigo})`);
       setNewPin('');
       setStep('new');
     } finally {
