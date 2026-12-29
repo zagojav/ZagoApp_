@@ -29,7 +29,8 @@ export function OverdueTasksBanner({ personId }: OverdueTasksBannerProps) {
         </Text>
       </View>
       {overdue.map(({ activity, missedDates }) => {
-        const responsibleName = activity.assignedTo ? PERSON_PROFILES[activity.assignedTo].name : '';
+        // assignedTo fora da lista (documento editado à mão) quebrava a Home.
+        const responsibleName = activity.assignedTo ? PERSON_PROFILES[activity.assignedTo]?.name ?? '' : '';
         const lastMissed = missedDates[missedDates.length - 1];
         return (
           <Text key={activity.id} style={styles.line}>

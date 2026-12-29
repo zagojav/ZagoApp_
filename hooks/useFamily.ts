@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { db } from '@/services/firebase';
+import { criarOuvinteCompartilhado } from '@/utils/ouvinteCompartilhado';
+import { useOuvinteCompartilhado } from '@/hooks/useOuvinteCompartilhado';
+import type { ErroAmigavel } from '@/utils/erros';
 import { PERSON_ORDER, PERSON_PROFILES } from '@/constants/personProfiles';
 import type { FamilyUser, PersonId } from '@/types/database';
 
@@ -12,40 +14,32 @@ export interface FamilyMember extends FamilyUser {
 interface UseFamilyResult {
   members: FamilyMember[];
   loading: boolean;
-  error: Error | null;
+  error: ErroAmigavel | null;
 }
 
-export function useFamily(): UseFamilyResult {
-  const [members, setMembers] = useState<FamilyMember[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-
-  useEffect(() => {
-    const unsubscribe = onSnapshot(
-      collection(db, 'users'),
-      (snapshot) => {
-        const byId = new Map<string, FamilyUser>();
-        snapshot.forEach((docSnap) => {
-          byId.set(docSnap.id, { id: docSnap.id, ...docSnap.data() } as FamilyUser);
-        });
-
-        const merged = PERSON_ORDER.filter((id) => byId.has(id)).map((id) => {
+// Um listener só de `users` para o app todo (o menu e o botão da foto abriam
+// um cada, ao mesmo tempo).
+const ouvinteFamilia = criarOuvinteCompartilhado<FamilyMember[]>('[FAMILIA]', [], (aoReceber, aoFalhar) =>
+  onSnapshot(
+    collection(db, 'users'),
+    (snapshot) => {
+      const byId = new Map<string, FamilyUser>();
+      snapshot.forEach((docSnap) => {
+        byId.set(docSnap.id, { id: docSnap.id, ...docSnap.data() } as FamilyUser);
+      });
+      aoReceber(
+        PERSON_ORDER.filter((id) => byId.has(id)).map((id) => {
           const user = byId.get(id)!;
           const profile = PERSON_PROFILES[id];
           return { ...user, colors: profile.colors, image: profile.image };
-        });
+        })
+      );
+    },
+    aoFalhar
+  )
+);
 
-        setMembers(merged);
-        setLoading(false);
-      },
-      (err) => {
-        console.error('Erro ao escutar users:', err);
-        setError(err instanceof Error ? err : new Error(String(err)));
-        setLoading(false);
-      }
-    );
-    return unsubscribe;
-  }, []);
-
+export function useFamily(): UseFamilyResult {
+  const { dados: members, carregando: loading, erro: error } = useOuvinteCompartilhado(ouvinteFamilia);
   return { members, loading, error };
 }

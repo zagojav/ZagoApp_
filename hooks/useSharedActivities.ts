@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback } from 'react';
 import {
   collection,
   onSnapshot,
@@ -10,6 +10,9 @@ import {
   deleteField,
 } from 'firebase/firestore';
 import { db } from '@/services/firebase';
+import { criarOuvinteCompartilhado } from '@/utils/ouvinteCompartilhado';
+import { useOuvinteCompartilhado } from '@/hooks/useOuvinteCompartilhado';
+import type { ErroAmigavel } from '@/utils/erros';
 import { addDays, formatDateKey, getTodayKey, parseDateKey, startOfDay, toStorageKey } from '@/utils/dates';
 import type { ActivityCompletion, ActivityFrequency, PersonId, SharedActivity } from '@/types/database';
 
@@ -27,23 +30,26 @@ export interface NewActivityInput {
 interface UseSharedActivitiesResult {
   activities: SharedActivity[];
   loading: boolean;
+  /** Erro do listener (ex: sem permissão). Antes não havia tratamento e a
+   *  tela ficava carregando para sempre. */
+  error: ErroAmigavel | null;
   addActivity: (input: NewActivityInput) => Promise<void>;
   deleteActivity: (id: string) => Promise<void>;
   toggleCompletion: (activity: SharedActivity, dateKey: string, personId: PersonId, personName: string) => Promise<void>;
 }
 
-export function useSharedActivities(): UseSharedActivitiesResult {
-  const [activities, setActivities] = useState<SharedActivity[]>([]);
-  const [loading, setLoading] = useState(true);
+// Um listener só para o app todo: a tela pessoal, o aviso de atrasadas, o
+// calendário e Afazeres (montado no menu) abriam cada um o seu.
+const ouvinteAtividades = criarOuvinteCompartilhado<SharedActivity[]>('[AFAZERES]', [], (aoReceber, aoFalhar) =>
+  onSnapshot(
+    collection(db, 'sharedActivities'),
+    (snapshot) => aoReceber(snapshot.docs.map((docSnap) => normalizeActivity(docSnap.id, docSnap.data()))),
+    aoFalhar
+  )
+);
 
-  useEffect(() => {
-    const unsubscribe = onSnapshot(collection(db, 'sharedActivities'), (snapshot) => {
-      const list = snapshot.docs.map((docSnap) => normalizeActivity(docSnap.id, docSnap.data()));
-      setActivities(list);
-      setLoading(false);
-    });
-    return unsubscribe;
-  }, []);
+export function useSharedActivities(): UseSharedActivitiesResult {
+  const { dados: activities, carregando: loading, erro: error } = useOuvinteCompartilhado(ouvinteAtividades);
 
   const addActivity = useCallback(async (input: NewActivityInput) => {
     await addDoc(collection(db, 'sharedActivities'), {
@@ -86,7 +92,7 @@ export function useSharedActivities(): UseSharedActivitiesResult {
     []
   );
 
-  return { activities, loading, addActivity, deleteActivity, toggleCompletion };
+  return { activities, loading, error, addActivity, deleteActivity, toggleCompletion };
 }
 
 // Defends against documents written before a schema change, or edited by

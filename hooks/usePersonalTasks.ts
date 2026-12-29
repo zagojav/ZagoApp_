@@ -12,6 +12,7 @@ import {
   Timestamp,
 } from 'firebase/firestore';
 import { db } from '@/services/firebase';
+import { registrarErro, type ErroAmigavel } from '@/utils/erros';
 import { FAMILY_ID } from '@/constants/personProfiles';
 import type { PersonId } from '@/types/database';
 
@@ -39,6 +40,8 @@ export interface PersonalTask {
 interface UsePersonalTasksResult {
   tasks: PersonalTask[];
   loading: boolean;
+  /** Erro do listener, já traduzido (antes só ia para o console). */
+  error: ErroAmigavel | null;
   addTask: (title: string) => Promise<void>;
   renameTask: (id: string, title: string) => Promise<void>;
   toggleTask: (task: PersonalTask) => Promise<void>;
@@ -53,6 +56,7 @@ function createdAtMillis(task: PersonalTask): number {
 export function usePersonalTasks(userId: PersonId | null): UsePersonalTasksResult {
   const [tasks, setTasks] = useState<PersonalTask[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<ErroAmigavel | null>(null);
 
   useEffect(() => {
     if (!userId) {
@@ -62,6 +66,7 @@ export function usePersonalTasks(userId: PersonId | null): UsePersonalTasksResul
     }
 
     setLoading(true);
+    setError(null);
     // Só filtra por dono e ordena no cliente — assim não precisa de índice
     // composto no Firestore, que falharia silenciosamente em produção.
     const q = query(collection(db, 'personal_tasks'), where('userId', '==', userId));
@@ -77,7 +82,7 @@ export function usePersonalTasks(userId: PersonId | null): UsePersonalTasksResul
         setLoading(false);
       },
       (error) => {
-        console.error('Erro ao escutar personal_tasks:', error);
+        setError(registrarErro('[TAREFAS]', 'ouvir', error, 'carregar'));
         setLoading(false);
       }
     );
@@ -116,5 +121,5 @@ export function usePersonalTasks(userId: PersonId | null): UsePersonalTasksResul
     await deleteDoc(doc(db, 'personal_tasks', id));
   }, []);
 
-  return { tasks, loading, addTask, renameTask, toggleTask, deleteTask };
+  return { tasks, loading, error, addTask, renameTask, toggleTask, deleteTask };
 }

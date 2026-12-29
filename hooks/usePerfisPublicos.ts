@@ -12,8 +12,18 @@ export function usePerfisPublicos() {
 
   const recarregar = useCallback(async () => {
     setErro(null);
+    // "Tentar de novo" precisa mostrar o carregando; sem isso a tela ficava
+    // vazia (nem erro, nem perfis) até a resposta chegar.
+    if (cache === null) setCarregando(true);
     try {
-      const { perfis: lista } = await chamarApi<{ perfis: PerfilPublico[] }>('/api/perfis');
+      const resposta = await chamarApi<{ perfis?: unknown }>('/api/perfis');
+      // Se a rota devolver outra coisa (ex: o index.html do site quando a
+      // /api não está publicada), `perfis` vinha undefined e a tela quebrava
+      // com "Cannot read properties of undefined (reading 'find')".
+      if (!Array.isArray(resposta?.perfis)) {
+        throw Object.assign(new Error('Resposta inesperada do servidor.'), { code: 'resposta-invalida' });
+      }
+      const lista = resposta.perfis as PerfilPublico[];
       cache = lista;
       setPerfis(lista);
     } catch (e) {

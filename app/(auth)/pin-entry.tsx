@@ -4,6 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useActiveProfile } from '@/hooks/useActiveProfile';
 import { usePerfisPublicos } from '@/hooks/usePerfisPublicos';
 import { entrarComPin, traduzirErroPin } from '@/utils/pin';
+import { useHidratado } from '@/hooks/useHidratado';
 import { PinPad } from '@/components/pin-pad';
 import { BotaoTrocarPerfil } from '@/components/botao-trocar-perfil';
 import { PERSON_PROFILES } from '@/constants/personProfiles';
@@ -29,8 +30,16 @@ export default function PinEntryScreen() {
     setAttempt((a) => a + 1);
   }, []);
 
+  // O ?userId= só existe no navegador: no HTML do build a tela não sabe o
+  // perfil. Até hidratar, mostra o mesmo fundo neutro dos dois lados (#418).
+  const hidratado = useHidratado();
+
   const profile = userId ? PERSON_PROFILES[userId] : null;
   const fotoUrl = perfis.find((p) => p.id === userId)?.fotoUrl ?? null;
+
+  if (!hidratado) {
+    return <View style={[styles.container, { backgroundColor: Casa.page }]} />;
+  }
 
   if (!profile) {
     return (

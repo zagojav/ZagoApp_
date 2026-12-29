@@ -14,15 +14,16 @@ import { Casa, Radius, Sheet, Spacing, Type, shadow } from '@/constants/design';
  * erros transitórios (rede caindo no meio de uma leitura, por exemplo).
  */
 export function AppErrorBoundary({ error, retry }: ErrorBoundaryProps) {
-  // Fica no console do navegador / Metro para dar o que investigar depois.
-  console.error('[ZagoApp] erro não tratado na renderização:', error);
+  // Fica no console para dar o que investigar depois. Só nome e mensagem
+  // técnica do erro (o objeto inteiro pode carregar dados da tela).
+  console.error('[TELA]', JSON.stringify({ etapa: 'render', nome: error?.name, mensagem: error?.message }));
 
   return (
     <View style={styles.container}>
       <Text style={styles.emoji}>😵‍💫</Text>
       <Text style={styles.title}>Algo deu errado</Text>
       <Text style={styles.message}>
-        Essa tela travou. Tentar de novo costuma resolver — se continuar, feche
+        Essa tela travou. Tentar de novo costuma resolver. Se continuar, feche
         e abra o app.
       </Text>
 
@@ -58,13 +59,16 @@ const styles = StyleSheet.create({
   title: { ...Type.screenTitle, fontSize: 24, color: Casa.ink, marginBottom: Spacing.sm, textAlign: 'center' },
   message: {
     fontSize: 14,
-    color: Casa.inkMuted,
+    // inkMuted sobre Casa.page dava 1.98:1.
+    color: Casa.inkOnPage,
     textAlign: 'center',
     lineHeight: 20,
     marginBottom: Spacing.xl,
     maxWidth: 320,
   },
   button: {
+    minHeight: 44,
+    justifyContent: 'center',
     backgroundColor: Casa.accent,
     paddingHorizontal: Spacing.xxl,
     paddingVertical: Spacing.md + 2,
@@ -85,7 +89,8 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 0.8,
     textTransform: 'uppercase',
-    color: Sheet.muted,
+    // Sheet.muted sobre Sheet.input dava 4.27:1.
+    color: Sheet.label,
     marginBottom: Spacing.xs,
   },
   detailText: { fontSize: 12, color: Sheet.label, lineHeight: 17 },

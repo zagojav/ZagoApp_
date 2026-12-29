@@ -3,7 +3,6 @@ import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'rea
 import { router } from 'expo-router';
 import { alterarPin, traduzirErroPin } from '@/utils/pin';
 import { useActiveProfile } from '@/hooks/useActiveProfile';
-import { useFamily } from '@/hooks/useFamily';
 import { PinPad } from '@/components/pin-pad';
 import { DrawerMenuButton } from '@/components/drawer-menu-button';
 import { PERSON_PROFILES } from '@/constants/personProfiles';
@@ -13,13 +12,17 @@ import { Casa, Radius, Spacing, shadow } from '@/constants/design';
 type Step = 'current' | 'new' | 'confirm' | 'done';
 
 export default function SettingsScreen() {
+  // Configurações é de TODOS os perfis: cada um troca o próprio PIN.
+  // (Antes abria um listener de `users` só para travar o teclado enquanto
+  // carregava, sem usar os dados; o PIN é conferido no servidor.)
   const { activeProfileId } = useActiveProfile();
-  const { loading } = useFamily();
   const [step, setStep] = useState<Step>('current');
   const [newPin, setNewPin] = useState('');
   // O PIN atual é conferido pelo servidor na hora de salvar (/api/alterar-pin).
   const [pinAtual, setPinAtual] = useState('');
   const [error, setError] = useState('');
+  // Código técnico em letra pequena, igual à tela de PIN.
+  const [codigoErro, setCodigoErro] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
 
@@ -41,6 +44,7 @@ export default function SettingsScreen() {
   const handleCurrentPin = (value: string) => {
     setPinAtual(value);
     setError('');
+    setCodigoErro('');
     setStep('new');
     setAttempt((a) => a + 1);
   };
@@ -48,6 +52,7 @@ export default function SettingsScreen() {
   const handleNewPin = (value: string) => {
     setNewPin(value);
     setError('');
+    setCodigoErro('');
     setStep('confirm');
     setAttempt((a) => a + 1);
   };
@@ -55,6 +60,7 @@ export default function SettingsScreen() {
   const handleConfirmPin = async (value: string) => {
     if (value !== newPin) {
       setError('Os PINs não coincidem. Vamos tentar de novo.');
+      setCodigoErro('');
       setNewPin('');
       setStep('new');
       setAttempt((a) => a + 1);
@@ -68,7 +74,8 @@ export default function SettingsScreen() {
       setStep('done');
     } catch (erro) {
       const { mensagem, codigo } = traduzirErroPin(erro, 'trocar');
-      setError(`${mensagem} (${codigo})`);
+      setError(mensagem);
+      setCodigoErro(codigo === 'pin-incorreto' ? '' : codigo);
       setNewPin('');
       // PIN atual errado (ou bloqueio): volta para o primeiro passo.
       if (codigo === 'pin-incorreto' || codigo === 'bloqueado') {
@@ -89,7 +96,7 @@ export default function SettingsScreen() {
   return (
     <View style={[styles.container, { backgroundColor: theme.page }]}>
       <DrawerMenuButton />
-      <Text style={[styles.title, { color: theme.onPage }]}>Configurações</Text>
+      <Text style={[styles.title, { color: theme.onPage }]} accessibilityRole="header">Configurações</Text>
       <Text style={[styles.subtitle, { color: theme.textOnPage }]}>
         Alterar PIN de {profile.name}
       </Text>
@@ -112,7 +119,7 @@ export default function SettingsScreen() {
       {step === 'current' && (
         <>
           <Text style={[styles.stepLabel, { color: theme.onPage }]}>Digite seu PIN atual</Text>
-          <PinPad key={attempt} accentColor={theme.fill} textColor={theme.onPage} errorColor={theme.erro} onComplete={handleCurrentPin} errorMessage={error} disabled={loading} />
+          <PinPad key={attempt} accentColor={theme.fill} textColor={theme.onPage} errorColor={theme.erro} onComplete={handleCurrentPin} errorMessage={error} />
         </>
       )}
 
@@ -136,6 +143,10 @@ export default function SettingsScreen() {
         </>
       )}
 
+      {codigoErro && step !== 'done' ? (
+        <Text style={[styles.codigoErro, { color: theme.textOnPage }]}>código: {codigoErro}</Text>
+      ) : null}
+
       {step === 'done' && (
         <>
           <Text style={[styles.doneIcon]}>✅</Text>
@@ -144,6 +155,7 @@ export default function SettingsScreen() {
             style={[styles.doneBtn, { backgroundColor: theme.accent }]}
             onPress={goHome}
             activeOpacity={0.85}
+            accessibilityRole="button"
           >
             <Text style={[styles.doneBtnText, { color: theme.onAccent }]}>Voltar para a Página Inicial</Text>
           </TouchableOpacity>
@@ -151,7 +163,7 @@ export default function SettingsScreen() {
       )}
 
       {step !== 'done' && (
-        <TouchableOpacity style={styles.cancelLink} onPress={goHome} activeOpacity={0.7}>
+        <TouchableOpacity style={styles.cancelLink} onPress={goHome} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel="Cancelar troca de PIN">
           <Text style={[styles.cancelLinkText, { color: theme.textOnPage }]}>Cancelar</Text>
         </TouchableOpacity>
       )}
@@ -177,6 +189,7 @@ const styles = StyleSheet.create({
     ...shadow(1),
   },
   doneBtnText: { fontWeight: '700', fontSize: 15 },
-  cancelLink: { marginTop: Spacing.xl, paddingVertical: Spacing.sm, paddingHorizontal: Spacing.md },
+  cancelLink: { marginTop: Spacing.xl, paddingVertical: Spacing.sm, paddingHorizontal: Spacing.md, minHeight: 44, justifyContent: 'center' },
+  codigoErro: { marginTop: Spacing.sm, fontSize: 11 },
   cancelLinkText: { fontSize: 13, fontWeight: '600', textDecorationLine: 'underline' },
 });

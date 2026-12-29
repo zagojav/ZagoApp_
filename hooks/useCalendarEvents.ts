@@ -13,6 +13,7 @@ import {
   Timestamp,
 } from 'firebase/firestore';
 import { db } from '@/services/firebase';
+import { registrarErro, type ErroAmigavel } from '@/utils/erros';
 import { FAMILY_ID } from '@/constants/personProfiles';
 import { carregar, salvar } from '@/utils/storage';
 import type { PersonId } from '@/types/database';
@@ -71,6 +72,8 @@ export interface CalendarEventInput {
 interface UseCalendarEventsResult {
   events: CalendarEvent[];
   loading: boolean;
+  /** Erro do listener, já traduzido (antes só ia para o console). */
+  error: ErroAmigavel | null;
   addEvent: (input: CalendarEventInput) => Promise<void>;
   updateEvent: (id: string, input: Omit<CalendarEventInput, 'date'>) => Promise<void>;
   deleteEvent: (id: string) => Promise<void>;
@@ -82,6 +85,7 @@ const migratedKey = (userId: PersonId) => `calendario_${userId}_migrado`;
 export function useCalendarEvents(userId: PersonId): UseCalendarEventsResult {
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<ErroAmigavel | null>(null);
   const migrationAttempted = useRef<string | null>(null);
 
   // --- Migração do AsyncStorage (uma vez por perfil, por sessão) ---------
@@ -118,7 +122,7 @@ export function useCalendarEvents(userId: PersonId): UseCalendarEventsResult {
         // próxima abertura tenta de novo com os mesmos ids.
         await salvar(migratedKey(userId), true);
       } catch (error) {
-        console.error(`Falha ao migrar calendário de ${userId}:`, error);
+        registrarErro('[CALENDARIO]', 'migrar', error);
       }
     })();
   }, [userId]);
@@ -126,6 +130,7 @@ export function useCalendarEvents(userId: PersonId): UseCalendarEventsResult {
   // --- Escuta em tempo real ---------------------------------------------
   useEffect(() => {
     setLoading(true);
+    setError(null);
     // Filtra só por dono e ordena no cliente — sem índice composto.
     const q = query(collection(db, 'calendar_events'), where('userId', '==', userId));
 
@@ -138,7 +143,7 @@ export function useCalendarEvents(userId: PersonId): UseCalendarEventsResult {
         setLoading(false);
       },
       (error) => {
-        console.error('Erro ao escutar calendar_events:', error);
+        setError(registrarErro('[CALENDARIO]', 'ouvir', error, 'carregar'));
         setLoading(false);
       }
     );
@@ -174,5 +179,5 @@ export function useCalendarEvents(userId: PersonId): UseCalendarEventsResult {
     await deleteDoc(doc(db, 'calendar_events', id));
   }, []);
 
-  return { events, loading, addEvent, updateEvent, deleteEvent };
+  return { events, loading, error, addEvent, updateEvent, deleteEvent };
 }

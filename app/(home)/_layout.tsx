@@ -1,11 +1,13 @@
 import { Drawer } from 'expo-router/drawer';
 import { AppDrawerContent } from '@/components/app-drawer-content';
 
-// Screens are always registered here — expo-router's Drawer wrapper
-// (withLayoutContext) doesn't tolerate conditional children, not even
-// `null` mixed into the list. Admin-only gating for "settings" happens at
-// two other layers instead: AppDrawerContent only lists it in the menu for
-// Guilherme, and settings.tsx redirects away if reached by anyone else.
+// As telas ficam sempre registradas aqui: o Drawer do expo-router
+// (withLayoutContext) não aceita filhos condicionais, nem `null` no meio.
+//
+// Configurações é para TODOS os perfis (cada um troca o próprio PIN). O
+// comentário antigo dizia que era só do Guilherme, com o menu escondendo o
+// item e a tela redirecionando os outros; nenhuma das duas coisas existia
+// mais no código, e o comportamento certo é o atual (aparece para todos).
 export default function HomeLayout() {
   return (
     <Drawer

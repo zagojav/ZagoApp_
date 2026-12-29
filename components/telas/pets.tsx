@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet, ScrollView,
-  TextInput, Modal,
+  TextInput, Modal, ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Timestamp } from 'firebase/firestore';
@@ -10,6 +10,8 @@ import { useActiveProfile } from '@/hooks/useActiveProfile';
 import { PERSON_PROFILES } from '@/constants/personProfiles';
 import { casa } from '@/constants/casaStyles';
 import { showConfirm } from '@/utils/alert';
+import { useAcaoComTrava, executarComAviso } from '@/hooks/useAcaoComTrava';
+import { AvisoErro } from '@/components/aviso-erro';
 import { Casa, HEADER_MENU_SLOT, Radius, Sheet, Spacing, shadow } from '@/constants/design';
 import type { PetNote } from '@/types/database';
 
@@ -19,9 +21,19 @@ type PetKey = 'Arya' | 'Oliver' | 'Aurora' | 'Nico' | 'Stan';
  *  inventar espécie nem repetir a mesma figurinha cinco vezes. */
 const initial = (pet: PetKey) => pet.charAt(0);
 
+const PETS: PetKey[] = ['Arya', 'Oliver', 'Aurora', 'Nico', 'Stan'];
+const PREFIXO = '[PETS]';
+
+/** Aumenta a área de toque de botões pequenos até 44 px sem mexer no layout. */
+const alvo = (lado: number) => {
+  const folga = Math.max(0, Math.ceil((44 - lado) / 2));
+  return { top: folga, bottom: folga, left: folga, right: folga };
+};
+
 export default function PetsScreen() {
   const insets = useSafeAreaInsets();
-  const { pets, saveNotes } = usePets();
+  const { pets, loading, error, saveNotes, addNote, removeNote } = usePets();
+  const salvar = useAcaoComTrava(PREFIXO);
   const { activeProfileId } = useActiveProfile();
   const [modalVisible, setModalVisible] = useState(false);
   const [currentPet, setCurrentPet] = useState<PetKey>('Arya');
@@ -29,33 +41,38 @@ export default function PetsScreen() {
   const [formSubject, setFormSubject] = useState('');
   const [formDate, setFormDate] = useState('');
 
-  const getNotes = (pet: PetKey): PetNote[] => pets.find(p => p.name === pet)?.notes ?? [];
+  // Documento antigo pode ter `notes` ausente ou fora do formato: vira lista vazia.
+  const getNotes = (pet: PetKey): PetNote[] => {
+    const notes = pets.find(p => p.name === pet)?.notes;
+    return Array.isArray(notes) ? notes : [];
+  };
 
   const openNewNote = (pet: PetKey) => {
     setCurrentPet(pet); setEditingNoteId(null); setFormSubject(''); setFormDate(''); setModalVisible(true);
   };
 
   const openEditNote = (pet: PetKey, note: PetNote) => {
-    setCurrentPet(pet); setEditingNoteId(note.id); setFormSubject(note.subject); setFormDate(note.date); setModalVisible(true);
+    setCurrentPet(pet); setEditingNoteId(note.id); setFormSubject(note.subject ?? ''); setFormDate(note.date ?? ''); setModalVisible(true);
   };
 
   const handleSaveNote = async () => {
     if (!formSubject.trim() && !formDate.trim()) { setModalVisible(false); return; }
+    const petId = currentPet.toLowerCase();
     const petNotes = getNotes(currentPet);
-    const nextNotes = editingNoteId
-      ? petNotes.map(n => n.id === editingNoteId ? { ...n, subject: formSubject, date: formDate } : n)
-      : [
-          ...petNotes,
-          {
+    // Antes sem try/catch: se a gravação falhasse o modal fechava como salvo.
+    const ok = await salvar.executar(editingNoteId ? 'editar-anotacao' : 'criar-anotacao', () =>
+      editingNoteId
+        ? saveNotes(petId, petNotes.map(n => n.id === editingNoteId ? { ...n, subject: formSubject, date: formDate } : n))
+        : addNote(petId, {
             id: Date.now().toString(),
             subject: formSubject,
             date: formDate,
             createdBy: activeProfileId ?? 'guilherme',
-            createdByName: activeProfileId ? PERSON_PROFILES[activeProfileId].name : '',
+            createdByName: activeProfileId ? PERSON_PROFILES[activeProfileId]?.name ?? '' : '',
             createdAt: Timestamp.now(),
-          },
-        ];
-    await saveNotes(currentPet.toLowerCase(), nextNotes);
+          })
+    );
+    if (!ok) return;
     setModalVisible(false);
     setEditingNoteId(null);
     setFormSubject('');
@@ -70,19 +87,21 @@ export default function PetsScreen() {
         confirmText: 'Excluir',
         destructive: true,
       },
-      () => { saveNotes(pet.toLowerCase(), getNotes(pet).filter(n => n.id !== note.id)); }
+      () => { executarComAviso(PREFIXO, 'excluir-anotacao', () => removeNote(pet.toLowerCase(), note)); }
     );
   };
 
-  const PetBlock = ({ pet }: { pet: PetKey }) => {
+  // Era um componente (<PetBlock />) criado dentro do render: a cada
+  // atualização virava um tipo novo e o React remontava os cinco blocos.
+  const renderPet = (pet: PetKey) => {
     const notes = getNotes(pet);
     return (
-      <View style={styles.petBlock}>
+      <View key={pet} style={styles.petBlock}>
         <View style={styles.petHeader}>
           <View style={styles.petAvatar}>
             <Text style={styles.petInitial}>{initial(pet)}</Text>
           </View>
-          <Text style={styles.petName}>{pet}</Text>
+          <Text style={styles.petName} accessibilityRole="header">{pet}</Text>
           <Text style={styles.petCount}>
             {notes.length} {notes.length === 1 ? 'anotação' : 'anotações'}
           </Text>
@@ -96,10 +115,10 @@ export default function PetsScreen() {
               <View style={styles.colActions} />
             </View>
             {notes.map(note => (
-              <TouchableOpacity key={note.id} style={styles.tableRow} onPress={() => openEditNote(pet, note)} activeOpacity={0.7}>
+              <TouchableOpacity key={note.id} style={styles.tableRow} onPress={() => openEditNote(pet, note)} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={`Editar anotação ${note.subject} de ${pet}`}>
                 <Text style={[styles.cellText, styles.colSubject]} numberOfLines={2}>{note.subject}</Text>
                 <Text style={[styles.cellDate, styles.colDate]}>{note.date}</Text>
-                <TouchableOpacity style={styles.deleteBtn} onPress={() => handleDeleteNote(pet, note)} accessibilityRole="button" accessibilityLabel={`Excluir ${note.subject}`} activeOpacity={0.6}>
+                <TouchableOpacity style={styles.deleteBtn} onPress={() => handleDeleteNote(pet, note)} hitSlop={alvo(30)} accessibilityRole="button" accessibilityLabel={`Excluir ${note.subject}`} activeOpacity={0.6}>
                   <Text style={styles.deleteIcon}>🗑️</Text>
                 </TouchableOpacity>
               </TouchableOpacity>
@@ -107,7 +126,7 @@ export default function PetsScreen() {
           </View>
         )}
 
-        <TouchableOpacity style={styles.addNoteBtn} onPress={() => openNewNote(pet)} activeOpacity={0.75}>
+        <TouchableOpacity style={styles.addNoteBtn} onPress={() => openNewNote(pet)} activeOpacity={0.75} hitSlop={alvo(32)} accessibilityRole="button" accessibilityLabel={`Adicionar anotação de ${pet}`}>
           <Text style={styles.addNoteText}>+ adicionar anotação</Text>
         </TouchableOpacity>
       </View>
@@ -117,15 +136,19 @@ export default function PetsScreen() {
   return (
     <View style={casa.container}>
       <View style={[casa.header, styles.header, { paddingTop: insets.top + 14 }]}>
-        <Text style={casa.headerTitleFlex}>Pets</Text>
+        <Text style={casa.headerTitleFlex} accessibilityRole="header">Pets</Text>
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <PetBlock pet="Arya" />
-        <PetBlock pet="Oliver" />
-        <PetBlock pet="Aurora" />
-        <PetBlock pet="Nico" />
-        <PetBlock pet="Stan" />
+        <AvisoErro erro={error} titulo="Não foi possível carregar os pets" corTexto={Casa.ink} corFundo={Casa.surface} />
+        {/* Sem isto, enquanto carregava, os cinco apareciam com "0 anotações". */}
+        {loading && !error ? (
+          <View style={casa.emptyState}>
+            <ActivityIndicator size="large" color={Casa.ink} accessibilityLabel="Carregando pets" />
+          </View>
+        ) : (
+          PETS.map(renderPet)
+        )}
       </ScrollView>
 
       <Modal visible={modalVisible} transparent animationType="slide" onRequestClose={() => setModalVisible(false)}>
@@ -134,7 +157,7 @@ export default function PetsScreen() {
             <View style={casa.modalGrabber} />
             <View style={casa.modalHeader}>
               <Text style={casa.modalTitle}>{editingNoteId ? 'Editar anotação' : 'Nova anotação'}</Text>
-              <TouchableOpacity style={casa.closeModal} onPress={() => setModalVisible(false)} activeOpacity={0.6}>
+              <TouchableOpacity style={casa.closeModal} onPress={() => setModalVisible(false)} activeOpacity={0.6} hitSlop={alvo(32)} accessibilityRole="button" accessibilityLabel="Fechar">
                 <Text style={casa.closeModalIcon}>✕</Text>
               </TouchableOpacity>
             </View>
@@ -145,16 +168,26 @@ export default function PetsScreen() {
               </View>
               <View style={casa.formGroup}>
                 <Text style={casa.formLabel}>Assunto</Text>
-                <TextInput style={casa.formInput} placeholder="Ex: vacina, banho, remédio..." value={formSubject} onChangeText={setFormSubject} placeholderTextColor={Sheet.placeholder} />
+                <TextInput style={casa.formInput} placeholder="Ex: vacina, banho, remédio..." value={formSubject} onChangeText={setFormSubject} placeholderTextColor={Sheet.placeholder} accessibilityLabel="Assunto da anotação" />
               </View>
               <View style={casa.formGroup}>
                 <Text style={casa.formLabel}>Data</Text>
-                <TextInput style={casa.formInput} placeholder="Ex: 05/02/2026" value={formDate} onChangeText={setFormDate} placeholderTextColor={Sheet.placeholder} />
+                <TextInput style={casa.formInput} placeholder="Ex: 05/02/2026" value={formDate} onChangeText={setFormDate} placeholderTextColor={Sheet.placeholder} accessibilityLabel="Data da anotação" />
               </View>
             </View>
             <View style={casa.modalActions}>
-              <TouchableOpacity style={casa.cancelBtn} onPress={() => setModalVisible(false)} activeOpacity={0.7}><Text style={casa.cancelBtnText}>Cancelar</Text></TouchableOpacity>
-              <TouchableOpacity style={casa.confirmBtn} onPress={handleSaveNote} activeOpacity={0.85}><Text style={casa.confirmBtnText}>Salvar</Text></TouchableOpacity>
+              <TouchableOpacity style={casa.cancelBtn} onPress={() => setModalVisible(false)} activeOpacity={0.7} accessibilityRole="button"><Text style={casa.cancelBtnText}>Cancelar</Text></TouchableOpacity>
+              <TouchableOpacity
+                style={[casa.confirmBtn, salvar.ocupado && styles.confirmBusy]}
+                onPress={handleSaveNote}
+                disabled={salvar.ocupado}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel="Salvar anotação"
+                accessibilityState={{ busy: salvar.ocupado }}
+              >
+                {salvar.ocupado ? <ActivityIndicator color={Casa.onAccent} /> : <Text style={casa.confirmBtnText}>Salvar</Text>}
+              </TouchableOpacity>
             </View>
           </View>
         </View>
@@ -183,7 +216,8 @@ const styles = StyleSheet.create({
   },
   petInitial: { fontSize: 16, lineHeight: 20, fontWeight: '700', color: Casa.accent },
   petName: { flex: 1, fontSize: 17, fontWeight: '600', color: Casa.ink },
-  petCount: { fontSize: 11, fontWeight: '600', color: Casa.inkMuted },
+  // inkMuted sobre surfaceWarm dava 4.41:1.
+  petCount: { fontSize: 11, fontWeight: '600', color: Casa.ink },
   table: { backgroundColor: Casa.surface, borderRadius: Radius.sm, overflow: 'hidden' },
   tableHeader: {
     flexDirection: 'row',
@@ -228,6 +262,8 @@ const styles = StyleSheet.create({
   },
   addNoteText: { fontSize: 12, color: Casa.ink, fontWeight: '600' },
   modalPetRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginBottom: Spacing.lg },
-  modalPetInitial: { fontSize: 15, lineHeight: 24, fontWeight: '700', color: Casa.accent, width: 28, height: 28, borderRadius: 14, backgroundColor: Casa.surfaceSunken, textAlign: 'center', overflow: 'hidden' },
+  // accent sobre surfaceSunken dava 4.38:1; ink passa AA.
+  modalPetInitial: { fontSize: 15, lineHeight: 24, fontWeight: '700', color: Casa.ink, width: 28, height: 28, borderRadius: 14, backgroundColor: Casa.surfaceSunken, textAlign: 'center', overflow: 'hidden' },
   modalPetName: { fontSize: 16, fontWeight: '700', color: Sheet.title },
+  confirmBusy: { opacity: 0.7 },
 });

@@ -1,6 +1,7 @@
 import { StyleSheet } from 'react-native';
 import { APP_MAX_WIDTH, Radius, shadow, Sheet, Spacing, Type } from '@/constants/design';
 import type { CalendarTheme } from '@/constants/profileTheme';
+import { legivel, parLegivel } from '@/utils/contraste';
 
 /**
  * Estilos do calendário, gerados a partir da paleta da pessoa.
@@ -18,6 +19,12 @@ import type { CalendarTheme } from '@/constants/profileTheme';
 export const COLUMN = '14.2857%' as const;
 
 export function makeCalendarStyles(t: CalendarTheme) {
+  // Contraste AA sem mudar a paleta (ver utils/contraste.ts): o `inkSoft`
+  // ficava entre 3.3 e 4.4:1 em vários calendários, e o branco do topo da
+  // Emanuella sobre o rosa #E83E8C dava 3.8:1 (nenhum texto passa nesse rosa;
+  // o topo usa o accent #C71A6C da mesma paleta).
+  const topo = parLegivel([t.headerBg, t.accent], [t.headerText, t.onAccent, t.ink]);
+  const suave = (fundo: string) => legivel(fundo, [t.inkSoft, t.deep, t.ink]);
   return StyleSheet.create({
     container: { flex: 1, backgroundColor: t.page },
 
@@ -27,7 +34,7 @@ export function makeCalendarStyles(t: CalendarTheme) {
       alignItems: 'center',
       paddingHorizontal: Spacing.lg,
       paddingBottom: Spacing.lg,
-      backgroundColor: t.headerBg,
+      backgroundColor: topo.fundo,
       borderBottomLeftRadius: Radius.xl,
       borderBottomRightRadius: Radius.xl,
     },
@@ -39,14 +46,14 @@ export function makeCalendarStyles(t: CalendarTheme) {
       justifyContent: 'center',
       alignItems: 'center',
     },
-    backIcon: { fontSize: 20, lineHeight: 22, color: t.headerText, fontWeight: '700' },
+    backIcon: { fontSize: 20, lineHeight: 22, color: topo.texto, fontWeight: '700' },
     /** flex: 1 + textAlign center => o título fica no centro real da barra,
      *  independente da largura do botão de voltar. */
     headerTitle: {
       flex: 1,
       textAlign: 'center',
       ...Type.screenTitle,
-      color: t.headerText,
+      color: topo.texto,
     },
     headerSpacer: { width: 40 },
 
@@ -99,7 +106,7 @@ export function makeCalendarStyles(t: CalendarTheme) {
       textAlign: 'center',
       fontSize: 11,
       fontWeight: '700',
-      color: t.inkSoft,
+      color: suave(t.page),
       letterSpacing: 0.6,
       textTransform: 'uppercase',
     },
@@ -158,7 +165,7 @@ export function makeCalendarStyles(t: CalendarTheme) {
       marginBottom: Spacing.xl,
     },
     legendItem: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs + 2 },
-    legendText: { fontSize: 11, color: t.inkSoft, fontWeight: '600' },
+    legendText: { fontSize: 11, color: suave(t.page), fontWeight: '600' },
 
     // ---- Lista de eventos do mês ----------------------------------------
     monthEventsSection: { marginBottom: Spacing.xl },
@@ -176,7 +183,7 @@ export function makeCalendarStyles(t: CalendarTheme) {
       paddingHorizontal: Spacing.lg,
       alignItems: 'center',
     },
-    emptyEventsText: { fontSize: 13, color: t.inkSoft, textAlign: 'center' },
+    emptyEventsText: { fontSize: 13, color: suave(t.surface), textAlign: 'center' },
     eventCard: {
       backgroundColor: t.surface,
       borderRadius: Radius.lg,
@@ -202,7 +209,7 @@ export function makeCalendarStyles(t: CalendarTheme) {
     eventInfo: { flex: 1, gap: 2 },
     eventTitle: { fontSize: 14, fontWeight: '700', color: t.ink },
     eventTime: { fontSize: 12, color: t.accent, fontWeight: '600' },
-    eventDescription: { fontSize: 12, color: t.inkSoft, lineHeight: 16 },
+    eventDescription: { fontSize: 12, color: suave(t.surface), lineHeight: 16 },
     eventActions: { flexDirection: 'row', alignItems: 'center', marginLeft: Spacing.xs },
     eventActionBtn: {
       width: 34,
@@ -235,7 +242,7 @@ export function makeCalendarStyles(t: CalendarTheme) {
     activityCheckboxDone: { backgroundColor: t.accent },
     activityCheckmark: { fontSize: 12, lineHeight: 14, color: t.onAccent, fontWeight: '700' },
     activityText: { fontSize: 13, color: t.ink, flex: 1, fontWeight: '500' },
-    activityTextCompleted: { color: t.inkSoft, textDecorationLine: 'line-through' },
+    activityTextCompleted: { color: suave(t.soft), textDecorationLine: 'line-through' },
 
     // ---- Modal de evento -------------------------------------------------
     modalOverlay: { flex: 1, backgroundColor: Sheet.scrim, justifyContent: 'flex-end', alignItems: 'center' },
@@ -287,7 +294,7 @@ export function makeCalendarStyles(t: CalendarTheme) {
       alignItems: 'center',
       justifyContent: 'space-between',
     },
-    dateDisplayLabel: { fontSize: 12, fontWeight: '700', color: t.inkSoft, letterSpacing: 0.4, textTransform: 'uppercase' },
+    dateDisplayLabel: { fontSize: 12, fontWeight: '700', color: suave(t.soft), letterSpacing: 0.4, textTransform: 'uppercase' },
     dateDisplayValue: { fontSize: 15, fontWeight: '700', color: t.deep },
     formGroup: { marginBottom: Spacing.lg },
     label: { ...Type.label, color: Sheet.label, marginBottom: Spacing.sm - 2 },

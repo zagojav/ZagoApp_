@@ -14,8 +14,12 @@ import {
   type ActivityOccurrence,
 } from '@/hooks/useSharedActivities';
 import { normalizeDateInput } from '@/utils/dates';
+import { useAcaoComTrava, executarComAviso } from '@/hooks/useAcaoComTrava';
+import { AvisoErro } from '@/components/aviso-erro';
+import { corDaPessoa } from '@/constants/coresPessoa';
+import { registrarErro } from '@/utils/erros';
 import { showAlert, showConfirm } from '@/utils/alert';
-import { salvar, carregar } from '@/utils/storage';
+import { salvar as salvarLocal, carregar } from '@/utils/storage';
 import { notifyMissedTask } from '@/services/notifications';
 import { PERSON_ORDER, PERSON_PROFILES } from '@/constants/personProfiles';
 import { casa } from '@/constants/casaStyles';
@@ -24,9 +28,16 @@ import type { ActivityFrequency, PersonId, SharedActivity } from '@/types/databa
 
 const WEEKDAY_LABELS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const NOTIFIED_MISSED_KEY = 'notifiedMissedOccurrences';
+const PREFIXO = '[AFAZERES]';
+
+/** Aumenta a área de toque de botões pequenos até 44 px sem mexer no layout. */
+const alvo = (lado: number) => {
+  const folga = Math.max(0, Math.ceil((44 - lado) / 2));
+  return { top: folga, bottom: folga, left: folga, right: folga };
+};
 
 function frequencyLabel(activity: SharedActivity): string {
-  if (activity.frequency === 'once') return activity.date ?? '—';
+  if (activity.frequency === 'once') return activity.date ?? 'Sem data';
   if (activity.frequency === 'daily') return 'Todo dia';
   const daysOfWeek = activity.daysOfWeek ?? [];
   if (daysOfWeek.length === 0) return 'Semanalmente';
@@ -65,7 +76,8 @@ function occurrenceStatusDetail(occurrence: ActivityOccurrence): string {
 export default function AfazeresScreen() {
   const insets = useSafeAreaInsets();
   const { activeProfileId } = useActiveProfile();
-  const { activities, loading, addActivity, deleteActivity, toggleCompletion } = useSharedActivities();
+  const { activities, loading, error, addActivity, deleteActivity, toggleCompletion } = useSharedActivities();
+  const salvar = useAcaoComTrava(PREFIXO);
 
   const [modalVisible, setModalVisible] = useState(false);
   const [searchText, setSearchText] = useState('');
@@ -93,11 +105,13 @@ export default function AfazeresScreen() {
 
     (async () => {
       const notified = (await carregar<string[]>(NOTIFIED_MISSED_KEY)) ?? [];
+      if (!Array.isArray(notified)) return;
       const notifiedSet = new Set(notified);
       let changed = false;
 
       for (const { activity, missedDates } of overdue) {
-        const responsibleName = activity.assignedTo ? PERSON_PROFILES[activity.assignedTo].name : '';
+        // assignedTo fora da lista (documento editado à mão) quebrava a Home.
+        const responsibleName = activity.assignedTo ? PERSON_PROFILES[activity.assignedTo]?.name ?? '' : '';
         for (const dateKey of missedDates) {
           const flagKey = `${activity.id}|${dateKey}`;
           if (notifiedSet.has(flagKey)) continue;
@@ -108,9 +122,9 @@ export default function AfazeresScreen() {
       }
 
       if (changed) {
-        await salvar(NOTIFIED_MISSED_KEY, Array.from(notifiedSet));
+        await salvarLocal(NOTIFIED_MISSED_KEY, Array.from(notifiedSet));
       }
-    })();
+    })().catch((e) => registrarErro(PREFIXO, 'notificar-atrasadas', e));
   }, [activities, activeProfileId, loading]);
 
   const filteredActivities = useMemo(() => {
@@ -142,21 +156,22 @@ export default function AfazeresScreen() {
 
   const handleAddActivity = async () => {
     if (!formTitle.trim()) {
-      showAlert('Erro', 'Por favor, preencha o título da tarefa');
+      showAlert('Falta o título', 'Escreva o que precisa ser feito.');
       return;
     }
     if (formFrequency === 'once' && !normalizeDateInput(formDate)) {
-      showAlert('Erro', 'Informe uma data válida (DD/MM/AAAA)');
+      showAlert('Data inválida', 'Informe a data no formato DD/MM/AAAA.');
       return;
     }
     if (formFrequency === 'weekly' && formDaysOfWeek.length === 0) {
-      showAlert('Erro', 'Selecione ao menos um dia da semana');
+      showAlert('Falta o dia', 'Selecione ao menos um dia da semana.');
       return;
     }
     if (!activeProfileId || !activeProfile) return;
 
-    await addActivity({
-      title: formTitle,
+    // Antes sem try/catch: se falhasse, o modal fechava como se tivesse salvo.
+    const ok = await salvar.executar('criar-tarefa', () => addActivity({
+      title: formTitle.trim(),
       description: '',
       assignedTo: formAssignedTo,
       frequency: formFrequency,
@@ -164,28 +179,31 @@ export default function AfazeresScreen() {
       date: formFrequency === 'once' ? normalizeDateInput(formDate) : null,
       createdBy: activeProfileId,
       createdByName: activeProfile.name,
-    });
+    }));
+    if (!ok) return;
     resetForm();
     setModalVisible(false);
   };
 
   const handleToggle = (activity: SharedActivity) => {
     if (!activeProfileId || !activeProfile) return;
-    toggleCompletion(activity, relevantDateKeyForToday(activity), activeProfileId, activeProfile.name);
+    executarComAviso(PREFIXO, 'marcar-tarefa', () =>
+      toggleCompletion(activity, relevantDateKeyForToday(activity), activeProfileId, activeProfile.name)
+    );
   };
 
   const handleDelete = (id: string) => {
     showConfirm(
       { title: 'Excluir tarefa', message: 'Tem certeza que deseja excluir esta tarefa?', confirmText: 'Excluir', destructive: true },
-      () => deleteActivity(id)
+      () => { executarComAviso(PREFIXO, 'excluir-tarefa', () => deleteActivity(id)); }
     );
   };
 
   return (
     <View style={casa.container}>
       <View style={[casa.header, styles.header, { paddingTop: insets.top + 14 }]}>
-        <Text style={casa.headerTitleFlex}>Afazeres</Text>
-        <TouchableOpacity style={casa.addBtn} onPress={() => setModalVisible(true)} activeOpacity={0.85}>
+        <Text style={casa.headerTitleFlex} accessibilityRole="header">Afazeres</Text>
+        <TouchableOpacity style={casa.addBtn} onPress={() => setModalVisible(true)} activeOpacity={0.85} hitSlop={alvo(40)} accessibilityRole="button" accessibilityLabel="Nova tarefa">
           <Text style={casa.addIcon}>+</Text>
         </TouchableOpacity>
       </View>
@@ -198,6 +216,7 @@ export default function AfazeresScreen() {
           placeholderTextColor={Sheet.placeholder}
           value={searchText}
           onChangeText={setSearchText}
+          accessibilityLabel="Pesquisar tarefa"
         />
       </View>
 
@@ -205,7 +224,7 @@ export default function AfazeresScreen() {
         <View style={casa.chipRow}>
           <Text style={casa.filterLabel}>Status</Text>
           {(['Todas', 'Pendente', 'Concluído'] as const).map((status) => (
-            <TouchableOpacity key={status} style={[casa.chip, filterStatus === status && casa.chipActive]} onPress={() => setFilterStatus(status)} activeOpacity={0.75}>
+            <TouchableOpacity key={status} style={[casa.chip, filterStatus === status && casa.chipActive]} onPress={() => setFilterStatus(status)} activeOpacity={0.75} hitSlop={alvo(30)} accessibilityRole="button" accessibilityState={{ selected: filterStatus === status }} accessibilityLabel={`Status ${status}`}>
               <Text style={[casa.chipText, filterStatus === status && casa.chipTextActive]}>{status}</Text>
             </TouchableOpacity>
           ))}
@@ -213,11 +232,11 @@ export default function AfazeresScreen() {
         <View style={styles.filterSeparator} />
         <View style={casa.chipRow}>
           <Text style={casa.filterLabel}>Responsável</Text>
-          <TouchableOpacity style={[casa.chip, filterResponsible === 'Todos' && casa.chipActive]} onPress={() => setFilterResponsible('Todos')} activeOpacity={0.75}>
+          <TouchableOpacity style={[casa.chip, filterResponsible === 'Todos' && casa.chipActive]} onPress={() => setFilterResponsible('Todos')} activeOpacity={0.75} hitSlop={alvo(30)} accessibilityRole="button" accessibilityState={{ selected: filterResponsible === 'Todos' }} accessibilityLabel="Responsável: todos">
             <Text style={[casa.chipText, filterResponsible === 'Todos' && casa.chipTextActive]}>Todos</Text>
           </TouchableOpacity>
           {PERSON_ORDER.map((id) => (
-            <TouchableOpacity key={id} style={[casa.chip, filterResponsible === id && casa.chipActive]} onPress={() => setFilterResponsible(id)} activeOpacity={0.75}>
+            <TouchableOpacity key={id} style={[casa.chip, filterResponsible === id && casa.chipActive]} onPress={() => setFilterResponsible(id)} activeOpacity={0.75} hitSlop={alvo(30)} accessibilityRole="button" accessibilityState={{ selected: filterResponsible === id }} accessibilityLabel={`Responsável: ${PERSON_PROFILES[id].name}`}>
               <Text style={[casa.chipText, filterResponsible === id && casa.chipTextActive]}>{PERSON_PROFILES[id].name}</Text>
             </TouchableOpacity>
           ))}
@@ -225,41 +244,50 @@ export default function AfazeresScreen() {
       </ScrollView>
 
       <ScrollView style={styles.tasksList} contentContainerStyle={styles.tasksListInner} showsVerticalScrollIndicator={false}>
-        {loading ? (
+        <AvisoErro erro={error} titulo="Não foi possível carregar os afazeres" corTexto={Casa.ink} corFundo={Casa.surface} />
+        {loading && !error ? (
           <View style={casa.emptyState}>
             <ActivityIndicator size="large" color={Casa.accent} />
           </View>
         ) : filteredActivities.length === 0 ? (
           <View style={casa.emptyState}>
             <Text style={styles.emptyIcon}>🗒️</Text>
-            <Text style={casa.emptyText}>Nenhuma tarefa encontrada</Text>
-            {activities.length > 0 && <Text style={casa.emptySubtext}>Tente ajustar os filtros</Text>}
+            <Text style={casa.emptyText}>{activities.length > 0 ? 'Nenhuma tarefa encontrada' : 'Nenhuma tarefa ainda'}</Text>
+            <Text style={casa.emptySubtext}>{activities.length > 0 ? 'Tente ajustar os filtros' : 'Toque no + para criar a primeira'}</Text>
           </View>
         ) : (
           filteredActivities.map((activity) => {
-            const responsible = activity.assignedTo ? PERSON_PROFILES[activity.assignedTo] : null;
+            const responsible = activity.assignedTo ? PERSON_PROFILES[activity.assignedTo] ?? null : null;
+            const corResp = responsible ? corDaPessoa(responsible.id) : null;
             const completedToday = isCompletedOnDate(activity, relevantDateKeyForToday(activity));
             const canTrack = activeProfileId === activity.createdBy && activity.createdBy !== activity.assignedTo;
             return (
               <View key={activity.id} style={[styles.taskCard, completedToday && styles.taskCardCompleted]}>
-                <TouchableOpacity style={styles.taskContent} onPress={() => handleToggle(activity)} activeOpacity={0.7}>
+                <TouchableOpacity
+                  style={styles.taskContent}
+                  onPress={() => handleToggle(activity)}
+                  activeOpacity={0.7}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: completedToday }}
+                  accessibilityLabel={`${activity.title || 'Sem título'}${responsible ? `, de ${responsible.name}` : ''}`}
+                >
                   <View
                     style={[
                       styles.taskCheckbox,
-                      responsible && { borderColor: responsible.colors.primary },
-                      completedToday && responsible && { backgroundColor: responsible.colors.primary },
+                      corResp && { borderColor: corResp.fundo },
+                      completedToday && corResp && { backgroundColor: corResp.fundo },
                     ]}
                   >
                     {completedToday && (
-                      <Text style={[styles.checkmark, responsible ? { color: responsible.colors.secondary } : null]}>✓</Text>
+                      <Text style={[styles.checkmark, corResp ? { color: corResp.texto } : null]}>✓</Text>
                     )}
                   </View>
                   <View style={styles.taskInfo}>
-                    <Text style={[styles.taskTitle, completedToday && styles.taskTitleCompleted]}>{activity.title}</Text>
+                    <Text style={[styles.taskTitle, completedToday && styles.taskTitleCompleted]}>{activity.title || 'Sem título'}</Text>
                     <View style={styles.taskMeta}>
-                      {responsible && (
-                        <View style={[styles.responsibleBadge, { backgroundColor: responsible.colors.primary }]}>
-                          <Text style={[styles.responsibleBadgeText, { color: responsible.colors.secondary }]}>{responsible.name}</Text>
+                      {responsible && corResp && (
+                        <View style={[styles.responsibleBadge, { backgroundColor: corResp.fundo }]}>
+                          <Text style={[styles.responsibleBadgeText, { color: corResp.texto }]}>{responsible.name}</Text>
                         </View>
                       )}
                       <Text style={styles.dateText}>🔁 {frequencyLabel(activity)}</Text>
@@ -268,11 +296,11 @@ export default function AfazeresScreen() {
                 </TouchableOpacity>
                 <View style={styles.taskActions}>
                   {canTrack && (
-                    <TouchableOpacity style={styles.taskActionBtn} onPress={() => setTrackingActivity(activity)} activeOpacity={0.6}>
+                    <TouchableOpacity style={styles.taskActionBtn} onPress={() => setTrackingActivity(activity)} activeOpacity={0.6} hitSlop={alvo(34)} accessibilityRole="button" accessibilityLabel={`Acompanhamento de ${activity.title || 'tarefa'}`}>
                       <Text style={styles.taskActionIcon}>📊</Text>
                     </TouchableOpacity>
                   )}
-                  <TouchableOpacity style={styles.taskActionBtn} onPress={() => handleDelete(activity.id)} activeOpacity={0.6}>
+                  <TouchableOpacity style={styles.taskActionBtn} onPress={() => handleDelete(activity.id)} activeOpacity={0.6} hitSlop={alvo(34)} accessibilityRole="button" accessibilityLabel={`Excluir ${activity.title || 'tarefa'}`}>
                     <Text style={styles.taskActionIcon}>🗑️</Text>
                   </TouchableOpacity>
                 </View>
@@ -288,7 +316,7 @@ export default function AfazeresScreen() {
             <View style={casa.modalGrabber} />
             <View style={casa.modalHeader}>
               <Text style={casa.modalTitle}>Acompanhamento</Text>
-              <TouchableOpacity style={casa.closeModal} onPress={() => setTrackingActivity(null)} activeOpacity={0.6}>
+              <TouchableOpacity style={casa.closeModal} onPress={() => setTrackingActivity(null)} activeOpacity={0.6} hitSlop={alvo(32)} accessibilityRole="button" accessibilityLabel="Fechar">
                 <Text style={casa.closeModalIcon}>✕</Text>
               </TouchableOpacity>
             </View>
@@ -296,7 +324,7 @@ export default function AfazeresScreen() {
               <ScrollView style={casa.modalBody} showsVerticalScrollIndicator={false}>
                 <Text style={styles.trackingTitle}>{trackingActivity.title}</Text>
                 <Text style={styles.trackingSubtitle}>
-                  Responsável: {trackingActivity.assignedTo ? PERSON_PROFILES[trackingActivity.assignedTo].name : '—'}
+                  Responsável: {trackingActivity.assignedTo ? PERSON_PROFILES[trackingActivity.assignedTo]?.name ?? 'ninguém' : 'ninguém'}
                 </Text>
                 <View style={styles.occurrenceList}>
                   {getOccurrenceHistory(trackingActivity)
@@ -323,14 +351,14 @@ export default function AfazeresScreen() {
             <View style={casa.modalGrabber} />
             <View style={casa.modalHeader}>
               <Text style={casa.modalTitle}>Nova tarefa</Text>
-              <TouchableOpacity style={casa.closeModal} onPress={() => { setModalVisible(false); resetForm(); }} activeOpacity={0.6}>
+              <TouchableOpacity style={casa.closeModal} onPress={() => { setModalVisible(false); resetForm(); }} activeOpacity={0.6} hitSlop={alvo(32)} accessibilityRole="button" accessibilityLabel="Fechar">
                 <Text style={casa.closeModalIcon}>✕</Text>
               </TouchableOpacity>
             </View>
             <ScrollView style={casa.modalBody} showsVerticalScrollIndicator={false}>
               <View style={casa.formGroup}>
                 <Text style={casa.formLabel}>Título *</Text>
-                <TextInput style={casa.formInput} placeholder="O que precisa ser feito?" value={formTitle} onChangeText={setFormTitle} placeholderTextColor={Sheet.placeholder} />
+                <TextInput style={casa.formInput} placeholder="O que precisa ser feito?" value={formTitle} onChangeText={setFormTitle} placeholderTextColor={Sheet.placeholder} accessibilityLabel="Título da tarefa" maxLength={200} />
               </View>
 
               <View style={casa.formGroup}>
@@ -341,12 +369,14 @@ export default function AfazeresScreen() {
                       key={id}
                       style={[
                         casa.sheetChip,
-                        formAssignedTo === id && { backgroundColor: PERSON_PROFILES[id].colors.primary, borderColor: PERSON_PROFILES[id].colors.primary },
+                        formAssignedTo === id && { backgroundColor: corDaPessoa(id).fundo, borderColor: corDaPessoa(id).fundo },
                       ]}
                       onPress={() => setFormAssignedTo(id)}
                       activeOpacity={0.75}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: formAssignedTo === id }}
                     >
-                      <Text style={[casa.sheetChipText, formAssignedTo === id && { color: PERSON_PROFILES[id].colors.secondary }]}>
+                      <Text style={[casa.sheetChipText, formAssignedTo === id && { color: corDaPessoa(id).texto }]}>
                         {PERSON_PROFILES[id].name}
                       </Text>
                     </TouchableOpacity>
@@ -367,6 +397,8 @@ export default function AfazeresScreen() {
                       style={[casa.sheetChip, formFrequency === value && casa.sheetChipActive]}
                       onPress={() => setFormFrequency(value)}
                       activeOpacity={0.75}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: formFrequency === value }}
                     >
                       <Text style={[casa.sheetChipText, formFrequency === value && casa.sheetChipTextActive]}>{label}</Text>
                     </TouchableOpacity>
@@ -377,7 +409,7 @@ export default function AfazeresScreen() {
               {formFrequency === 'once' && (
                 <View style={casa.formGroup}>
                   <Text style={casa.formLabel}>Data</Text>
-                  <TextInput style={casa.formInput} placeholder="DD/MM/AAAA" value={formDate} onChangeText={setFormDate} placeholderTextColor={Sheet.placeholder} />
+                  <TextInput style={casa.formInput} placeholder="DD/MM/AAAA" value={formDate} onChangeText={setFormDate} placeholderTextColor={Sheet.placeholder} accessibilityLabel="Data da tarefa" maxLength={10} />
                 </View>
               )}
 
@@ -391,6 +423,8 @@ export default function AfazeresScreen() {
                         style={[styles.weekdayBtn, formDaysOfWeek.includes(index) && casa.sheetChipActive]}
                         onPress={() => toggleFormDay(index)}
                         activeOpacity={0.75}
+                        accessibilityRole="checkbox"
+                        accessibilityState={{ checked: formDaysOfWeek.includes(index) }}
                       >
                         <Text style={[casa.sheetChipText, styles.weekdayText, formDaysOfWeek.includes(index) && casa.sheetChipTextActive]}>{label}</Text>
                       </TouchableOpacity>
@@ -400,11 +434,19 @@ export default function AfazeresScreen() {
               )}
             </ScrollView>
             <View style={casa.modalActions}>
-              <TouchableOpacity style={casa.cancelBtn} onPress={() => { setModalVisible(false); resetForm(); }} activeOpacity={0.7}>
+              <TouchableOpacity style={casa.cancelBtn} onPress={() => { setModalVisible(false); resetForm(); }} activeOpacity={0.7} accessibilityRole="button">
                 <Text style={casa.cancelBtnText}>Cancelar</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={casa.confirmBtn} onPress={handleAddActivity} activeOpacity={0.85}>
-                <Text style={casa.confirmBtnText}>Adicionar</Text>
+              <TouchableOpacity
+                style={[casa.confirmBtn, salvar.ocupado && styles.confirmBusy]}
+                onPress={handleAddActivity}
+                disabled={salvar.ocupado}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel="Adicionar tarefa"
+                accessibilityState={{ busy: salvar.ocupado }}
+              >
+                {salvar.ocupado ? <ActivityIndicator color={Casa.onAccent} /> : <Text style={casa.confirmBtnText}>Adicionar</Text>}
               </TouchableOpacity>
             </View>
           </View>
@@ -461,11 +503,12 @@ const styles = StyleSheet.create({
   checkmark: { fontSize: 12, lineHeight: 14, color: Casa.accent, fontWeight: '700' },
   taskInfo: { flex: 1 },
   taskTitle: { fontSize: 15, fontWeight: '600', color: Casa.ink, marginBottom: Spacing.sm - 2, lineHeight: 20 },
-  taskTitleCompleted: { color: Casa.inkFaint, textDecorationLine: 'line-through' },
+  // inkFaint sobre o cartão dava 2.8 a 3.1:1; inkMuted passa AA.
+  taskTitleCompleted: { color: Casa.inkMuted, textDecorationLine: 'line-through' },
   taskMeta: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, flexWrap: 'wrap' },
   responsibleBadge: { paddingHorizontal: Spacing.sm + 2, paddingVertical: 3, borderRadius: Radius.pill },
   responsibleBadgeText: { fontSize: 11, fontWeight: '700' },
-  dateText: { fontSize: 11, color: Casa.inkFaint, fontWeight: '500' },
+  dateText: { fontSize: 11, color: Casa.inkMuted, fontWeight: '500' },
   taskActions: { flexDirection: 'row', alignItems: 'center' },
   taskActionBtn: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
   taskActionIcon: { fontSize: 15, lineHeight: 18 },
@@ -483,7 +526,8 @@ const styles = StyleSheet.create({
   },
   occurrenceIcon: { fontSize: 14, lineHeight: 18, width: 20, textAlign: 'center' },
   occurrenceLabel: { fontSize: 13, fontWeight: '600', color: Sheet.title, width: 86 },
-  occurrenceStatus: { fontSize: 12, color: Sheet.muted, flex: 1 },
+  // Sheet.muted sobre Sheet.input dava 4.27:1.
+  occurrenceStatus: { fontSize: 12, color: Sheet.label, flex: 1 },
   modalBottomSpacer: { height: Spacing.xxl },
   optionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
   weekdayRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
@@ -500,4 +544,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   weekdayText: { fontSize: 12 },
+  confirmBusy: { opacity: 0.7 },
 });

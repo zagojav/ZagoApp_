@@ -11,6 +11,7 @@ import {
   serverTimestamp,
 } from 'firebase/firestore';
 import { db } from '@/services/firebase';
+import { registrarErro, type ErroAmigavel } from '@/utils/erros';
 import { FAMILY_ID } from '@/constants/personProfiles';
 import type { PersonId, Reminder } from '@/types/database';
 
@@ -20,6 +21,8 @@ interface UseRemindersResult {
   /** Lembretes já concluídos — continuam acessíveis para desfazer. */
   completed: Reminder[];
   loading: boolean;
+  /** Erro do listener, já traduzido (antes só ia para o console). */
+  error: ErroAmigavel | null;
   addReminder: (subject: string, date: string) => Promise<void>;
   updateReminder: (id: string, subject: string, date: string) => Promise<void>;
   completeReminder: (id: string) => Promise<void>;
@@ -41,6 +44,7 @@ interface UseRemindersResult {
 export function useReminders(userId: PersonId | null): UseRemindersResult {
   const [all, setAll] = useState<Reminder[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<ErroAmigavel | null>(null);
 
   useEffect(() => {
     if (!userId) {
@@ -50,6 +54,7 @@ export function useReminders(userId: PersonId | null): UseRemindersResult {
     }
 
     setLoading(true);
+    setError(null);
     const q = query(collection(db, 'reminders'), where('userId', '==', userId));
 
     const unsubscribe = onSnapshot(
@@ -62,7 +67,7 @@ export function useReminders(userId: PersonId | null): UseRemindersResult {
         setLoading(false);
       },
       (error) => {
-        console.error('Erro ao escutar reminders:', error);
+        setError(registrarErro('[LEMBRETES]', 'ouvir', error, 'carregar'));
         setLoading(false);
       }
     );
@@ -109,6 +114,7 @@ export function useReminders(userId: PersonId | null): UseRemindersResult {
     reminders,
     completed,
     loading,
+    error,
     addReminder,
     updateReminder,
     completeReminder,
