@@ -10,11 +10,12 @@ export default defineConfig({
     projects: [
       {
         extends: true,
-        test: { name: 'unit', include: ['**/*.test.ts'], exclude: ['node_modules/**', 'testes/regras/**', 'dist/**'] },
+        test: { name: 'unit', include: ['**/*.test.ts'], exclude: ['node_modules/**', 'testes/regras/**', 'dist/**', '.claude/**'] },
       },
       {
         extends: true,
-        test: { name: 'regras', include: ['testes/regras/**/*.test.ts'], testTimeout: 20000, sequence: { concurrent: false } },
+        test: { name: 'regras', include: ['testes/regras/**/*.test.ts'],
+        exclude: ['.claude/**', 'node_modules/**'], testTimeout: 20000, sequence: { concurrent: false } },
       },
     ],
   },
