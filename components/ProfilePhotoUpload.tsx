@@ -3,7 +3,7 @@ import { Modal, View, Text, Image, TouchableOpacity, StyleSheet, ActivityIndicat
 import * as ImagePicker from 'expo-image-picker';
 import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/services/firebase';
-import { uploadToCloudinary } from '@/services/cloudinary';
+import { traduzirErroFoto, uploadToCloudinary } from '@/services/cloudinary';
 import type { PersonId } from '@/types/database';
 
 interface ProfilePhotoUploadProps {
@@ -27,9 +27,12 @@ export function ProfilePhotoUpload({
 }: ProfilePhotoUploadProps) {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
+  const [codigoErro, setCodigoErro] = useState('');
 
   const pickAndUploadImage = async () => {
+    if (uploading) return; // trava toque duplo
     setError('');
+    setCodigoErro('');
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
       setError('Precisamos de acesso às suas fotos para continuar.');
@@ -55,7 +58,10 @@ export function ProfilePhotoUpload({
       onPhotoSelected(url);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Não foi possível enviar a foto.');
+      // Antes a mensagem técnica crua ia para a tela (nome de variável, etc.).
+      const { mensagem, codigo } = traduzirErroFoto(err);
+      setError(mensagem);
+      setCodigoErro(codigo);
     } finally {
       setUploading(false);
     }
@@ -77,7 +83,12 @@ export function ProfilePhotoUpload({
             style={styles.preview}
           />
 
-          {error ? <Text style={styles.error}>{error}</Text> : null}
+          {error ? (
+            <Text style={styles.error} accessibilityRole="alert" accessibilityLiveRegion="polite">
+              {error}
+            </Text>
+          ) : null}
+          {codigoErro ? <Text style={styles.codigo}>código: {codigoErro}</Text> : null}
 
           <TouchableOpacity
             style={[styles.button, { backgroundColor: profileColor }]}
@@ -103,7 +114,8 @@ const styles = StyleSheet.create({
   title: { fontSize: 18, fontWeight: '700', color: '#2a2a2a' },
   close: { fontSize: 22, color: '#999' },
   preview: { width: 120, height: 120, borderRadius: 60, marginBottom: 20 },
-  error: { color: '#e53935', fontSize: 13, marginBottom: 12, textAlign: 'center' },
+  error: { color: '#C62828', fontSize: 13, marginBottom: 4, textAlign: 'center' },
+  codigo: { color: '#5F5F5F', fontSize: 11, marginBottom: 12, textAlign: 'center' },
   button: { paddingVertical: 14, paddingHorizontal: 32, borderRadius: 10, minWidth: 200, alignItems: 'center' },
   buttonText: { color: '#fff', fontWeight: '700', fontSize: 15 },
 });
