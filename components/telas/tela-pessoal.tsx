@@ -8,25 +8,63 @@ import {
   Modal,
   Image,
   ActivityIndicator,
+  type ImageSourcePropType,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSharedActivities, getActivitiesForPerson, relevantDateKeyForToday, isCompletedOnDate } from '@/hooks/useSharedActivities';
 import { useReminders } from '@/hooks/useReminders';
 import { usePersonalTasks, type PersonalTask } from '@/hooks/usePersonalTasks';
+import { useAcaoComTrava, executarComAviso } from '@/hooks/useAcaoComTrava';
 import { OverdueTasksBanner } from '@/components/OverdueTasksBanner';
+import { AvisoErro } from '@/components/aviso-erro';
 import { makeProfileStyles } from '@/constants/profileStyles';
 import { PROFILE_THEMES } from '@/constants/profileTheme';
+import { PERSON_PROFILES } from '@/constants/personProfiles';
 import { Sheet } from '@/constants/design';
 import { showConfirm } from '@/utils/alert';
-import type { Reminder } from '@/types/database';
+import type { PersonId, Reminder } from '@/types/database';
 
-const theme = PROFILE_THEMES.amanda;
+/**
+ * Tela pessoal (Home de cada perfil).
+ *
+ * Antes eram seis arquivos de 606 linhas, idênticos a não ser pelo nome, pela
+ * paleta, pela rota do calendário e pela ilustração do rodapé. Toda correção
+ * precisava ser repetida seis vezes (e às vezes não era). Agora é uma tela só,
+ * com o que muda por pessoa nestas duas tabelas.
+ */
+const CALENDARIO: Record<PersonId, Href> = {
+  guilherme: '/calendario/calendarioG',
+  amanda: '/calendario/calendarioA',
+  renata: '/calendario/calendarioR',
+  vander: '/calendario/calendarioV',
+  emanuella: '/calendario/calendarioE',
+  lucas: '/calendario/calendarioL',
+};
 
-export default function AmandaScreen() {
+const RODAPE: Record<PersonId, ImageSourcePropType> = {
+  guilherme: require('@/assets/images/pensa.png'),
+  amanda: require('@/assets/images/hooty.png'),
+  renata: require('@/assets/images/stit.png'),
+  vander: require('@/assets/images/reidanoite.png'),
+  emanuella: require('@/assets/images/mariecat.png'),
+  lucas: require('@/assets/images/formula1.png'),
+};
+
+/** Aumenta a área de toque dos botões pequenos até 44 px sem mexer no layout. */
+const alvo = (lado: number) => {
+  const folga = Math.max(0, Math.ceil((44 - lado) / 2));
+  return { top: folga, bottom: folga, left: folga, right: folga };
+};
+
+const PREFIXO = '[PESSOAL]';
+
+export function TelaPessoal({ personId }: { personId: PersonId }) {
+  const theme = PROFILE_THEMES[personId];
+  const nome = PERSON_PROFILES[personId].name;
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const styles = useMemo(() => makeProfileStyles(theme), []);
+  const styles = useMemo(() => makeProfileStyles(theme), [theme]);
   const [taskModalVisible, setTaskModalVisible] = useState(false);
   const [noteModalVisible, setNoteModalVisible] = useState(false);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
@@ -35,19 +73,23 @@ export default function AmandaScreen() {
   const [formNoteSubject, setFormNoteSubject] = useState('');
   const [formNoteDate, setFormNoteDate] = useState('');
   const [showCompletedNotes, setShowCompletedNotes] = useState(false);
-  const { activities, toggleCompletion } = useSharedActivities();
-  const myActivities = getActivitiesForPerson(activities, 'amanda');
-  const { tasks, loading: tasksLoading, addTask, renameTask, toggleTask, deleteTask } = usePersonalTasks('amanda');
+  const { activities, error: activitiesError, toggleCompletion } = useSharedActivities();
+  const myActivities = getActivitiesForPerson(activities, personId);
+  const { tasks, loading: tasksLoading, error: tasksError, addTask, renameTask, toggleTask, deleteTask } = usePersonalTasks(personId);
   const {
     reminders,
     completed: completedReminders,
     loading: remindersLoading,
+    error: remindersError,
     addReminder,
     updateReminder,
     completeReminder,
     uncompleteReminder,
     deleteReminder,
-  } = useReminders('amanda');
+  } = useReminders(personId);
+  // Trava separada para cada modal: salvar uma tarefa não bloqueia o lembrete.
+  const salvarTarefa = useAcaoComTrava(PREFIXO);
+  const salvarLembrete = useAcaoComTrava(PREFIXO);
 
   const completedTasks = tasks.filter(t => t.completed).length;
   const totalTasks = tasks.length;
@@ -61,11 +103,12 @@ export default function AmandaScreen() {
       return;
     }
 
-    if (editingTaskId) {
-      await renameTask(editingTaskId, title);
-    } else {
-      await addTask(title);
-    }
+    // Antes: sem try/catch. Se a gravação falhasse, o modal fechava como se
+    // tivesse salvo e a tarefa simplesmente não aparecia.
+    const ok = await salvarTarefa.executar(editingTaskId ? 'renomear-tarefa' : 'criar-tarefa', () =>
+      editingTaskId ? renameTask(editingTaskId, title) : addTask(title)
+    );
+    if (!ok) return;
 
     setTaskModalVisible(false);
     setEditingTaskId(null);
@@ -80,7 +123,7 @@ export default function AmandaScreen() {
         confirmText: 'Excluir',
         destructive: true,
       },
-      () => { deleteTask(task.id); }
+      () => { executarComAviso(PREFIXO, 'excluir-tarefa', () => deleteTask(task.id)); }
     );
   };
 
@@ -103,11 +146,12 @@ export default function AmandaScreen() {
       return;
     }
 
-    if (editingNoteId) {
-      await updateReminder(editingNoteId, formNoteSubject, formNoteDate);
-    } else {
-      await addReminder(formNoteSubject, formNoteDate);
-    }
+    const ok = await salvarLembrete.executar(editingNoteId ? 'editar-lembrete' : 'criar-lembrete', () =>
+      editingNoteId
+        ? updateReminder(editingNoteId, formNoteSubject, formNoteDate)
+        : addReminder(formNoteSubject, formNoteDate)
+    );
+    if (!ok) return;
 
     setNoteModalVisible(false);
     setEditingNoteId(null);
@@ -123,14 +167,14 @@ export default function AmandaScreen() {
         confirmText: 'Excluir',
         destructive: true,
       },
-      () => { deleteReminder(reminder.id); }
+      () => { executarComAviso(PREFIXO, 'excluir-lembrete', () => deleteReminder(reminder.id)); }
     );
   };
 
   const openNoteEditModal = (reminder: Reminder) => {
     setEditingNoteId(reminder.id);
-    setFormNoteSubject(reminder.subject);
-    setFormNoteDate(reminder.date);
+    setFormNoteSubject(reminder.subject ?? '');
+    setFormNoteDate(reminder.date ?? '');
     setNoteModalVisible(true);
   };
 
@@ -157,16 +201,31 @@ export default function AmandaScreen() {
     return '🌱 Vamos começar a conquista!';
   };
 
+  const taskSaveDisabled = !formTaskTitle.trim() || salvarTarefa.ocupado;
+  const noteSaveDisabled = (!formNoteSubject.trim() && !formNoteDate.trim()) || salvarLembrete.ocupado;
+
   return (
     <View style={styles.container}>
       {/* Header */}
       <View style={[styles.header, { paddingTop: insets.top + 14 }]}>
-        <Text style={styles.headerName} numberOfLines={1}>Amanda</Text>
-        <Text style={styles.headerSubtitle}>👋 Olá, Amanda!</Text>
+        <Text style={styles.headerName} numberOfLines={1} accessibilityRole="header">{nome}</Text>
+        <Text style={styles.headerSubtitle}>👋 Olá, {nome}!</Text>
       </View>
 
       <ScrollView style={styles.content} contentContainerStyle={styles.contentInner} showsVerticalScrollIndicator={false}>
-        <OverdueTasksBanner personId="amanda" />
+        <OverdueTasksBanner personId={personId} />
+        <AvisoErro
+          erro={tasksError ?? activitiesError}
+          titulo="Não foi possível carregar as tarefas"
+          corTexto={styles.taskText.color as string}
+          corFundo={theme.card}
+        />
+        <AvisoErro
+          erro={remindersError}
+          titulo="Não foi possível carregar os lembretes"
+          corTexto={styles.taskText.color as string}
+          corFundo={theme.card}
+        />
         {/* Card Estatísticas */}
         <View style={styles.statsCard}>
           <View style={styles.statItem}>
@@ -208,11 +267,12 @@ export default function AmandaScreen() {
         {/* Seção Tarefas Pessoais */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Minhas tarefas</Text>
+            <Text style={styles.sectionTitle} accessibilityRole="header">Minhas tarefas</Text>
             <TouchableOpacity
               style={styles.addSmallBtn}
               onPress={openTaskNewModal}
               activeOpacity={0.8}
+              hitSlop={alvo(32)}
               accessibilityRole="button"
               accessibilityLabel="Adicionar tarefa"
             >
@@ -222,7 +282,7 @@ export default function AmandaScreen() {
 
           {tasksLoading ? (
             <View style={styles.emptyCard}>
-              <ActivityIndicator color={theme.onCardAccent} />
+              <ActivityIndicator color={theme.onCardAccent} accessibilityLabel="Carregando tarefas" />
             </View>
           ) : tasks.length === 0 && myActivities.length === 0 ? (
             <View style={styles.emptyCard}>
@@ -237,18 +297,18 @@ export default function AmandaScreen() {
                   <TouchableOpacity
                     key={activity.id}
                     style={[styles.taskItem, done && styles.taskItemCompleted]}
-                    onPress={() => toggleCompletion(activity, dateKey, 'amanda', 'Amanda')}
+                    onPress={() => executarComAviso(PREFIXO, 'marcar-atividade', () => toggleCompletion(activity, dateKey, personId, nome))}
                     activeOpacity={0.7}
                     accessibilityRole="checkbox"
                     accessibilityState={{ checked: done }}
-                    accessibilityLabel={activity.title}
+                    accessibilityLabel={activity.title || 'Atividade da casa sem título'}
                   >
                     <View style={[styles.taskCheckbox, done && styles.taskCheckboxDone]}>
                       {done && <Text style={styles.taskCheckmark}>✓</Text>}
                     </View>
                     <View style={styles.taskBody}>
                       <Text style={[styles.taskText, done && styles.taskTextCompleted]}>
-                        {activity.title}
+                        {activity.title || 'Sem título'}
                       </Text>
                       <Text style={styles.orgTaskBadge}>🏠 ATIVIDADE DA CASA</Text>
                     </View>
@@ -259,10 +319,10 @@ export default function AmandaScreen() {
                 <TouchableOpacity
                   key={task.id}
                   style={[styles.taskItem, task.completed && styles.taskItemCompleted]}
-                  onPress={() => toggleTask(task)}
+                  onPress={() => executarComAviso(PREFIXO, 'marcar-tarefa', () => toggleTask(task))}
                   activeOpacity={0.7}
                   accessibilityRole="checkbox"
-                  accessibilityState={{ checked: task.completed }}
+                  accessibilityState={{ checked: !!task.completed }}
                   accessibilityLabel={task.title}
                 >
                   <View style={[styles.taskCheckbox, task.completed && styles.taskCheckboxDone]}>
@@ -282,6 +342,7 @@ export default function AmandaScreen() {
                     onPress={() => openTaskEditModal(task)}
                     style={styles.taskActionBtn}
                     activeOpacity={0.6}
+                    hitSlop={alvo(32)}
                     accessibilityRole="button"
                     accessibilityLabel={`Editar ${task.title}`}
                   >
@@ -291,6 +352,7 @@ export default function AmandaScreen() {
                     onPress={() => handleDeleteTask(task)}
                     style={styles.taskActionBtn}
                     activeOpacity={0.6}
+                    hitSlop={alvo(32)}
                     accessibilityRole="button"
                     accessibilityLabel={`Excluir ${task.title}`}
                   >
@@ -305,11 +367,12 @@ export default function AmandaScreen() {
         {/* Seção Lembretes */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Lembretes</Text>
+            <Text style={styles.sectionTitle} accessibilityRole="header">Lembretes</Text>
             <TouchableOpacity
               style={styles.addSmallBtn}
               onPress={openNoteNewModal}
               activeOpacity={0.8}
+              hitSlop={alvo(32)}
               accessibilityRole="button"
               accessibilityLabel="Adicionar lembrete"
             >
@@ -319,7 +382,7 @@ export default function AmandaScreen() {
 
           {remindersLoading ? (
             <View style={styles.emptyCard}>
-              <ActivityIndicator color={theme.onCardAccent} />
+              <ActivityIndicator color={theme.onCardAccent} accessibilityLabel="Carregando lembretes" />
             </View>
           ) : reminders.length === 0 ? (
             <View style={styles.emptyCard}>
@@ -343,9 +406,10 @@ export default function AmandaScreen() {
                   accessibilityLabel={`Editar lembrete ${reminder.subject}`}
                 >
                   <TouchableOpacity
-                    onPress={() => completeReminder(reminder.id)}
+                    onPress={() => executarComAviso(PREFIXO, 'concluir-lembrete', () => completeReminder(reminder.id))}
                     style={styles.reminderCheckbox}
                     activeOpacity={0.6}
+                    hitSlop={alvo(22)}
                     accessibilityRole="checkbox"
                     accessibilityState={{ checked: false }}
                     accessibilityLabel={`Concluir ${reminder.subject}`}
@@ -360,6 +424,7 @@ export default function AmandaScreen() {
                     onPress={() => handleDeleteNote(reminder)}
                     style={styles.deleteNoteBtn}
                     activeOpacity={0.6}
+                    hitSlop={alvo(30)}
                     accessibilityRole="button"
                     accessibilityLabel={`Excluir ${reminder.subject}`}
                   >
@@ -370,7 +435,7 @@ export default function AmandaScreen() {
             </View>
           )}
 
-          {/* Concluídos — ficam acessíveis para reabrir. Marcar um lembrete
+          {/* Concluídos: ficam acessíveis para reabrir. Marcar um lembrete
               como feito costumava fazê-lo sumir sem deixar rastro. */}
           {completedReminders.length > 0 && (
             <>
@@ -379,6 +444,7 @@ export default function AmandaScreen() {
                 onPress={() => setShowCompletedNotes(v => !v)}
                 activeOpacity={0.7}
                 accessibilityRole="button"
+                accessibilityState={{ expanded: showCompletedNotes }}
                 accessibilityLabel={showCompletedNotes ? 'Esconder concluídos' : 'Mostrar concluídos'}
               >
                 <Text style={styles.completedToggleText}>
@@ -391,9 +457,10 @@ export default function AmandaScreen() {
                   {completedReminders.map(reminder => (
                     <View key={reminder.id} style={styles.tableRow}>
                       <TouchableOpacity
-                        onPress={() => uncompleteReminder(reminder.id)}
+                        onPress={() => executarComAviso(PREFIXO, 'reabrir-lembrete', () => uncompleteReminder(reminder.id))}
                         style={[styles.reminderCheckbox, styles.reminderCheckboxDone]}
                         activeOpacity={0.6}
+                        hitSlop={alvo(22)}
                         accessibilityRole="checkbox"
                         accessibilityState={{ checked: true }}
                         accessibilityLabel={`Reabrir ${reminder.subject}`}
@@ -410,6 +477,7 @@ export default function AmandaScreen() {
                         onPress={() => handleDeleteNote(reminder)}
                         style={styles.deleteNoteBtn}
                         activeOpacity={0.6}
+                        hitSlop={alvo(30)}
                         accessibilityRole="button"
                         accessibilityLabel={`Excluir ${reminder.subject}`}
                       >
@@ -426,16 +494,19 @@ export default function AmandaScreen() {
         {/* Links para Outras Abas */}
         <View style={styles.quickLinksSection}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Acesso rápido</Text>
+            <Text style={styles.sectionTitle} accessibilityRole="header">Acesso rápido</Text>
           </View>
           <View style={styles.linksContainer}>
+            {/* Mesmos nomes do menu lateral: antes aqui era "Afazeres da Casa"
+                e no menu "Afazeres". */}
             <TouchableOpacity
               style={styles.quickLink}
               onPress={() => router.push('/afazeres')}
               activeOpacity={0.75}
               accessibilityRole="link"
+              accessibilityLabel="Abrir Afazeres"
             >
-              <Text style={styles.quickLinkText}>Afazeres da Casa</Text>
+              <Text style={styles.quickLinkText}>Afazeres</Text>
               <Text style={styles.quickLinkChevron}>›</Text>
             </TouchableOpacity>
             <TouchableOpacity
@@ -443,17 +514,19 @@ export default function AmandaScreen() {
               onPress={() => router.push('/listas')}
               activeOpacity={0.75}
               accessibilityRole="link"
+              accessibilityLabel="Abrir Listas"
             >
               <Text style={styles.quickLinkText}>Listas</Text>
               <Text style={styles.quickLinkChevron}>›</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.quickLink}
-              onPress={() => router.push('/calendario/calendarioA')}
+              onPress={() => router.push(CALENDARIO[personId])}
               activeOpacity={0.75}
               accessibilityRole="link"
+              accessibilityLabel="Abrir meu calendário"
             >
-              <Text style={styles.quickLinkText}>Meu Calendário</Text>
+              <Text style={styles.quickLinkText}>Meu calendário</Text>
               <Text style={styles.quickLinkChevron}>›</Text>
             </TouchableOpacity>
           </View>
@@ -462,7 +535,7 @@ export default function AmandaScreen() {
         {/* Ilustração do rodapé */}
         <View style={styles.footerContainer}>
           <Image
-            source={require('@/assets/images/hooty.png')}
+            source={RODAPE[personId]}
             style={styles.footerImage}
             resizeMode="contain"
             accessibilityRole="image"
@@ -485,7 +558,7 @@ export default function AmandaScreen() {
               <Text style={styles.modalTitle}>
                 {editingTaskId ? 'Editar tarefa' : 'Nova tarefa'}
               </Text>
-              <TouchableOpacity style={styles.closeModal} onPress={() => setTaskModalVisible(false)} activeOpacity={0.6} accessibilityRole="button" accessibilityLabel="Fechar">
+              <TouchableOpacity style={styles.closeModal} onPress={() => setTaskModalVisible(false)} activeOpacity={0.6} hitSlop={alvo(32)} accessibilityRole="button" accessibilityLabel="Fechar">
                 <Text style={styles.closeModalIcon}>✕</Text>
               </TouchableOpacity>
             </View>
@@ -500,6 +573,7 @@ export default function AmandaScreen() {
                   onChangeText={setFormTaskTitle}
                   placeholderTextColor={Sheet.placeholder}
                   accessibilityLabel="Descrição da tarefa"
+                  maxLength={300}
                 />
                 {!formTaskTitle.trim() && (
                   <Text style={styles.fieldHint}>Escreva algo para poder salvar.</Text>
@@ -512,16 +586,24 @@ export default function AmandaScreen() {
                 style={styles.cancelBtn}
                 onPress={() => setTaskModalVisible(false)}
                 activeOpacity={0.7}
+                accessibilityRole="button"
               >
                 <Text style={styles.cancelBtnText}>Cancelar</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.confirmBtn, !formTaskTitle.trim() && styles.confirmBtnDisabled]}
+                style={[styles.confirmBtn, taskSaveDisabled && styles.confirmBtnDisabled]}
                 onPress={handleAddTask}
-                disabled={!formTaskTitle.trim()}
+                disabled={taskSaveDisabled}
                 activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel="Salvar tarefa"
+                accessibilityState={{ disabled: taskSaveDisabled, busy: salvarTarefa.ocupado }}
               >
-                <Text style={styles.confirmBtnText}>Salvar</Text>
+                {salvarTarefa.ocupado ? (
+                  <ActivityIndicator color={styles.confirmBtnText.color as string} />
+                ) : (
+                  <Text style={styles.confirmBtnText}>Salvar</Text>
+                )}
               </TouchableOpacity>
             </View>
           </View>
@@ -542,7 +624,7 @@ export default function AmandaScreen() {
               <Text style={styles.modalTitle}>
                 {editingNoteId ? 'Editar lembrete' : 'Novo lembrete'}
               </Text>
-              <TouchableOpacity style={styles.closeModal} onPress={() => setNoteModalVisible(false)} activeOpacity={0.6} accessibilityRole="button" accessibilityLabel="Fechar">
+              <TouchableOpacity style={styles.closeModal} onPress={() => setNoteModalVisible(false)} activeOpacity={0.6} hitSlop={alvo(32)} accessibilityRole="button" accessibilityLabel="Fechar">
                 <Text style={styles.closeModalIcon}>✕</Text>
               </TouchableOpacity>
             </View>
@@ -557,6 +639,7 @@ export default function AmandaScreen() {
                   onChangeText={setFormNoteSubject}
                   placeholderTextColor={Sheet.placeholder}
                   accessibilityLabel="Assunto do lembrete"
+                  maxLength={300}
                 />
               </View>
 
@@ -569,6 +652,7 @@ export default function AmandaScreen() {
                   onChangeText={setFormNoteDate}
                   placeholderTextColor={Sheet.placeholder}
                   accessibilityLabel="Data do lembrete"
+                  maxLength={40}
                 />
               </View>
 
@@ -582,19 +666,24 @@ export default function AmandaScreen() {
                 style={styles.cancelBtn}
                 onPress={() => setNoteModalVisible(false)}
                 activeOpacity={0.7}
+                accessibilityRole="button"
               >
                 <Text style={styles.cancelBtnText}>Cancelar</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[
-                  styles.confirmBtn,
-                  !formNoteSubject.trim() && !formNoteDate.trim() && styles.confirmBtnDisabled,
-                ]}
+                style={[styles.confirmBtn, noteSaveDisabled && styles.confirmBtnDisabled]}
                 onPress={handleAddNote}
-                disabled={!formNoteSubject.trim() && !formNoteDate.trim()}
+                disabled={noteSaveDisabled}
                 activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel="Salvar lembrete"
+                accessibilityState={{ disabled: noteSaveDisabled, busy: salvarLembrete.ocupado }}
               >
-                <Text style={styles.confirmBtnText}>Salvar</Text>
+                {salvarLembrete.ocupado ? (
+                  <ActivityIndicator color={styles.confirmBtnText.color as string} />
+                ) : (
+                  <Text style={styles.confirmBtnText}>Salvar</Text>
+                )}
               </TouchableOpacity>
             </View>
           </View>

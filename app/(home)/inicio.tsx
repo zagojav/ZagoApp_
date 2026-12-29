@@ -3,12 +3,9 @@ import { Redirect } from 'expo-router';
 import { useActiveProfile } from '@/hooks/useActiveProfile';
 import { DrawerMenuButton } from '@/components/drawer-menu-button';
 import { ProfileAvatarButton } from '@/components/profile-avatar-button';
-import GuilhermeScreen from '../pessoal/guilherme';
-import AmandaScreen from '../pessoal/amanda';
-import RenataScreen from '../pessoal/renata';
-import VanderScreen from '../pessoal/vander';
-import EmanuellaScreen from '../pessoal/emanuella';
-import LucasScreen from '../pessoal/lucas';
+import { TelaPessoal } from '@/components/telas/tela-pessoal';
+import { Casa } from '@/constants/design';
+import { PERSON_ORDER } from '@/constants/personProfiles';
 
 export default function HomeIndexScreen() {
   const { activeProfileId, loading } = useActiveProfile();
@@ -16,12 +13,14 @@ export default function HomeIndexScreen() {
   if (loading) {
     return (
       <View style={styles.loading}>
-        <ActivityIndicator size="large" color="#6f5947" />
+        <ActivityIndicator size="large" color={Casa.ink} accessibilityLabel="Carregando" />
       </View>
     );
   }
 
-  if (!activeProfileId) {
+  // Valor salvo no aparelho que não é um perfil conhecido (ex: de uma versão
+  // antiga) quebrava a tela ao buscar a paleta: volta para a seleção.
+  if (!activeProfileId || !PERSON_ORDER.includes(activeProfileId)) {
     return <Redirect href="/(auth)/profile-select" />;
   }
 
@@ -29,16 +28,13 @@ export default function HomeIndexScreen() {
     <>
       <DrawerMenuButton />
       <ProfileAvatarButton profileId={activeProfileId} />
-      {activeProfileId === 'guilherme' && <GuilhermeScreen />}
-      {activeProfileId === 'amanda' && <AmandaScreen />}
-      {activeProfileId === 'renata' && <RenataScreen />}
-      {activeProfileId === 'vander' && <VanderScreen />}
-      {activeProfileId === 'emanuella' && <EmanuellaScreen />}
-      {activeProfileId === 'lucas' && <LucasScreen />}
+      {/* key: trocar de perfil remonta a tela do zero (estado de modal,
+          formulário e listeners não passam de uma pessoa para outra). */}
+      <TelaPessoal key={activeProfileId} personId={activeProfileId} />
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  loading: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#a89080' },
+  loading: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: Casa.page },
 });
