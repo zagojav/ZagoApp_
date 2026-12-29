@@ -29,7 +29,7 @@ export function ResumoTela() {
     const despesasPendentes = pendentes.filter((t) => t.tipo === 'despesa' && !t.pago);
     const em7 = despesasPendentes.filter((t) => t.data >= hoje && t.data <= adicionarDias(hoje, 7));
     const orcTotal = orcamentos.reduce((s, o) => s + o.limiteCentavos, 0);
-    const orcGasto = orcamentos.reduce((s, o) => s + Math.min(r.porCategoria[o.categoriaId] ?? 0, Number.MAX_SAFE_INTEGER), 0);
+    const orcGasto = orcamentos.reduce((s, o) => s + (r.porCategoria[o.categoriaId] ?? 0), 0);
     const restante = orcamentos.length ? Math.max(0, orcTotal - orcGasto) : null;
     const base = baseParaGastar({ sobrouCentavos: sobrou, aPagarCentavos: r.aPagar, orcamentoRestanteCentavos: restante });
     return {
@@ -102,29 +102,29 @@ export function ResumoTela() {
         accessibilityLabel={`${sobrou >= 0 ? 'Sobrou' : 'Faltou'} no mês ${f.oculto ? 'valor oculto' : formatarBRL(Math.abs(sobrou))}. ${ehMesAtual ? (f.oculto ? 'Você pode gastar um valor por dia até o fim do mês.' : `Você pode gastar ${formatarBRL(dados.porDia)} por dia até o fim do mês.`) : ''}`}
         style={{ backgroundColor: tema.statsBg, borderRadius: Radius.xl, padding: Spacing.xl, gap: Spacing.sm }}
       >
-        <Text style={{ color: tema.statsLabel, fontSize: 14, fontWeight: '800', letterSpacing: 0.4 }}>
+        <Text style={{ color: tk.heroRotulo, fontSize: 14, fontWeight: '800', letterSpacing: 0.4 }}>
           {sobrou >= 0 ? 'SOBROU NO MÊS' : 'FALTOU NO MÊS'}
         </Text>
-        <Valor centavos={sobrou} v="enorme" corFixa={tema.statsText} estilo={{ fontSize: 42 }} />
+        <Valor centavos={sobrou} v="enorme" corFixa={tk.heroTexto} estilo={{ fontSize: 42 }} />
         {ehMesAtual ? (
           <View style={{ borderTopWidth: 1, borderTopColor: tema.statsDivider, paddingTop: Spacing.md, gap: 2 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <Text style={{ color: tema.statsLabel, fontSize: 14, fontWeight: '600', flex: 1 }}>
+              <Text style={{ color: tk.heroRotulo, fontSize: 14, fontWeight: '600', flex: 1 }}>
                 Você pode gastar por dia até o fim do mês
               </Text>
               <Ajuda termo="pode-gastar" />
             </View>
             {dados.base > 0 ? (
-              <Valor centavos={dados.porDia} v="grande" corFixa={tema.statsText} />
+              <Valor centavos={dados.porDia} v="grande" corFixa={tk.heroTexto} />
             ) : (
-              <Text style={{ color: tema.statsText, fontSize: 16, fontWeight: '700' }}>Nada sobrando agora. Segure os gastos por enquanto.</Text>
+              <Text style={{ color: tk.heroTexto, fontSize: 16, fontWeight: '700' }}>Nada sobrando agora. Segure os gastos por enquanto.</Text>
             )}
-            <Text style={{ color: tema.statsLabel, fontSize: 13 }}>
+            <Text style={{ color: tk.heroRotulo, fontSize: 13 }}>
               {diasRest === 1 ? 'Falta 1 dia (hoje)' : `Faltam ${diasRest} dias, contando hoje`}
             </Text>
           </View>
         ) : (
-          <Text style={{ color: tema.statsLabel, fontSize: 13 }}>Este mês já passou. Veja o que aconteceu abaixo.</Text>
+          <Text style={{ color: tk.heroRotulo, fontSize: 13 }}>Este mês já passou. Veja o que aconteceu abaixo.</Text>
         )}
       </View>
 

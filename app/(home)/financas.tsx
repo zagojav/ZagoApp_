@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { Redirect } from 'expo-router';
+import { useIsFocused } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DrawerMenuButton } from '@/components/drawer-menu-button';
 import { LancamentosTela } from '@/components/financas/LancamentosTela';
@@ -11,7 +12,7 @@ import { MaisTela } from '@/components/financas/MaisTela';
 import { MetasTela } from '@/components/financas/MetasTela';
 import { PlanejarTela } from '@/components/financas/PlanejarTela';
 import { ResumoTela } from '@/components/financas/ResumoTela';
-import { Botao, Cartao, Segmentado, Texto } from '@/components/financas/ui';
+import { Botao, Cartao, Segmentado, SkeletonLista, Texto } from '@/components/financas/ui';
 import { UiProvider } from '@/components/financas/UiProvider';
 import { useUi } from '@/components/financas/uiContexto';
 import { HEADER_MENU_SLOT, Spacing, TAP_TARGET, shadow } from '@/constants/design';
@@ -24,6 +25,8 @@ type Aba = 'resumo' | 'lancamentos' | 'planejar' | 'metas' | 'mais';
 export default function FinancasScreen() {
   // Mudar a chave recria o provedor: religa os listeners depois de uma falha.
   const [tentativa, setTentativa] = useState(0);
+  // O menu lateral mantém as telas montadas; fora de foco, desliga os listeners (e esconde os valores).
+  const focada = useIsFocused();
   const { perfilDaSessao, carregando } = useSessao();
   if (carregando) {
     return (
@@ -33,6 +36,7 @@ export default function FinancasScreen() {
     );
   }
   if (!perfilDaSessao) return <Redirect href="/(auth)/profile-select" />;
+  if (!focada) return null;
   return (
     <FinancasProvider key={tentativa}>
       <UiProvider>
@@ -111,9 +115,10 @@ function Conteudo({ aoTentarDeNovo }: { aoTentarDeNovo: () => void }) {
       <View style={{ flex: 1 }}>
         {aba === 'resumo' ? <ResumoTela /> : null}
         {aba === 'lancamentos' ? <LancamentosTela /> : null}
-        {aba === 'planejar' ? <PlanejarTela /> : null}
-        {aba === 'metas' ? <MetasTela /> : null}
-        {aba === 'mais' ? <MaisTela /> : null}
+        {carregando && aba !== 'resumo' && aba !== 'lancamentos' ? <SkeletonLista /> : null}
+        {!carregando && aba === 'planejar' ? <PlanejarTela /> : null}
+        {!carregando && aba === 'metas' ? <MetasTela /> : null}
+        {!carregando && aba === 'mais' ? <MaisTela /> : null}
       </View>
 
       <Pressable

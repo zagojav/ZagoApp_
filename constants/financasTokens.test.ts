@@ -27,6 +27,11 @@ describe.each(perfis)('tokens de finanças: %s', (perfil) => {
     expect(contraste(tk.sobreDestaque, tema.accent)).toBeGreaterThanOrEqual(4.5);
   });
 
+  it('texto e rótulo do cartão de destaque do Resumo passam AA sobre o fundo dele', () => {
+    expect(contraste(tk.heroTexto, tema.statsBg)).toBeGreaterThanOrEqual(4.5);
+    expect(contraste(tk.heroRotulo, tema.statsBg)).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('cores de gráfico têm 3:1 contra página e cartão e são distintas', () => {
     expect(tk.categorias).toHaveLength(8);
     for (const cor of tk.categorias) {

@@ -24,7 +24,7 @@ export function LancarModal({ aberto, config, onFechar }: { aberto: boolean; con
     <Modal visible={aberto} animationType="slide" onRequestClose={onFechar} statusBarTranslucent>
       <View style={{ flex: 1, backgroundColor: tema.page, alignItems: 'center' }}>
         <View style={{ flex: 1, width: '100%', maxWidth: APP_MAX_WIDTH, paddingTop: insets.top + Spacing.sm, paddingBottom: insets.bottom + Spacing.sm }}>
-          {aberto ? <Conteudo config={config} onFechar={onFechar} /> : null}
+          {aberto ? <LancarConteudo config={config} onFechar={onFechar} /> : null}
         </View>
       </View>
     </Modal>
@@ -37,7 +37,7 @@ const ROTULOS_TIPO: { id: TipoTransacao; rotulo: string }[] = [
   { id: 'transferencia', rotulo: 'Transferência' },
 ];
 
-function Conteudo({ config, onFechar }: { config: AbrirLancar; onFechar: () => void }) {
+export function LancarConteudo({ config, onFechar }: { config: AbrirLancar; onFechar: () => void }) {
   const f = useFinancas();
   const { tema, tk, hoje, categorias, contas, perfil } = f;
   const { mostrarAviso } = useUi();
@@ -161,6 +161,7 @@ function Conteudo({ config, onFechar }: { config: AbrirLancar; onFechar: () => v
             rotulo: 'Desfazer',
             onPress: async () => {
               const d = await f.desfazerCriacao(txs);
+              if (d.ok && e.repetir && txs[0]?.recorrenciaId) await f.excluirRecorrencia(txs[0].recorrenciaId);
               mostrarAviso(d.ok ? { texto: 'Lançamento desfeito' } : { texto: `${d.erro.mensagem} (${d.erro.codigo})`, tom: 'erro' });
             },
           },

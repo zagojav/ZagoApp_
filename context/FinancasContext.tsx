@@ -220,6 +220,20 @@ function Interno({ perfil, children }: { perfil: PersonId; children: ReactNode }
 
   const carregando = !['config', 'contas', 'categorias', 'resumos', 'orcamentos', 'metas', 'dividas', 'recorrencias', 'pendentes'].every((n) => prontos[n]);
 
+  // Se depois de 10 s ainda não carregou (sem rede, por exemplo), avisa em vez de ficar em branco.
+  const carregandoRef = useRef(carregando);
+  carregandoRef.current = carregando;
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (carregandoRef.current) setErro((e) => e ?? traduzirErro({ code: 'timeout' }));
+    }, repo.TEMPO_LIMITE_MS);
+    return () => clearTimeout(t);
+  }, [perfil]);
+  // Carregou depois do aviso de demora: o aviso some.
+  useEffect(() => {
+    if (!carregando) setErro((e) => (e && e.tipo === 'tempo' ? null : e));
+  }, [carregando]);
+
   // "Abrir sempre oculto": aplica uma única vez quando a configuração chega.
   useEffect(() => {
     if (prontos.config && !ocultoInicializado.current) {
@@ -395,40 +409,36 @@ function Interno({ perfil, children }: { perfil: PersonId; children: ReactNode }
     [perfil, hoje, tocarExtrato]
   );
 
+  /** Aplica as mudanças da tela a UM lançamento. Só mexe nos campos que vieram em `mudancas`. */
   const aplicarMudancas = useCallback(
-    (atuais: Transacao[], alvo: Transacao, mudancas: MudancasLancamento, escopo: EscopoParcela): Transacao[] => {
+    (t: Transacao, alvo: Transacao, mudancas: MudancasLancamento): Transacao => {
       const conta = contasRef.current.find((c) => (mudancas.contaId ?? alvo.contaId) === c.id);
-      const grupo = escolherDoGrupo(atuais, alvo, escopo);
-      const noGrupo = new Set(grupo.map((t) => t.id));
-      return atuais
-        .filter((t) => noGrupo.has(t.id))
-        .map((t) => {
-          const ehAlvo = t.id === alvo.id;
-          const novo: Transacao = { ...t };
-          if (mudancas.tipo !== undefined) novo.tipo = mudancas.tipo;
-          if (mudancas.valorCentavos !== undefined) novo.valorCentavos = mudancas.valorCentavos;
-          if (mudancas.descricao !== undefined) novo.descricao = mudancas.descricao.trim().slice(0, 120);
-          if (mudancas.categoriaId !== undefined) novo.categoriaId = mudancas.categoriaId;
-          if (mudancas.contaId !== undefined) novo.contaId = mudancas.contaId;
-          if (mudancas.contaDestinoId !== undefined) novo.contaDestinoId = mudancas.contaDestinoId;
-          // A data só muda na parcela que a pessoa tocou.
-          if (mudancas.data !== undefined && ehAlvo) novo.data = mudancas.data;
-          if (novo.tipo === 'transferencia') novo.categoriaId = null;
-          else novo.contaDestinoId = null;
-          if (mudancas.pago !== undefined) {
-            novo.pago = mudancas.pago;
-            novo.pagoEm = mudancas.pago ? (t.pago ? t.pagoEm : hoje) : null;
-          }
-          novo.mesFatura =
-            conta && conta.tipo === 'cartao' && conta.diaFechamento && conta.diaVencimento && novo.tipo === 'despesa'
-              ? faturaDaCompra(novo.data, conta.diaFechamento, conta.diaVencimento).mesFatura
-              : null;
-          return novo;
-        });
+      const ehAlvo = t.id === alvo.id;
+      const novo: Transacao = { ...t };
+      if (mudancas.tipo !== undefined) novo.tipo = mudancas.tipo;
+      if (mudancas.valorCentavos !== undefined) novo.valorCentavos = mudancas.valorCentavos;
+      if (mudancas.descricao !== undefined) novo.descricao = mudancas.descricao.trim().slice(0, 120);
+      if (mudancas.categoriaId !== undefined) novo.categoriaId = mudancas.categoriaId;
+      if (mudancas.contaId !== undefined) novo.contaId = mudancas.contaId;
+      if (mudancas.contaDestinoId !== undefined) novo.contaDestinoId = mudancas.contaDestinoId;
+      // Data e situação (pago) só mudam na parcela que a pessoa tocou: as outras seguem o próprio calendário.
+      if (mudancas.data !== undefined && ehAlvo) novo.data = mudancas.data;
+      if (novo.tipo === 'transferencia') novo.categoriaId = null;
+      else novo.contaDestinoId = null;
+      if (mudancas.pago !== undefined && ehAlvo) {
+        novo.pago = mudancas.pago;
+        novo.pagoEm = mudancas.pago ? (t.pago ? t.pagoEm : hoje) : null;
+      }
+      novo.mesFatura =
+        conta && conta.tipo === 'cartao' && conta.diaFechamento && conta.diaVencimento && novo.tipo === 'despesa'
+          ? faturaDaCompra(novo.data, conta.diaFechamento, conta.diaVencimento).mesFatura
+          : null;
+      return novo;
     },
     [hoje]
   );
 
+  /** Ids que precisam ser lidos: só o próprio ou o grupo de parcelas inteiro (a seleção fina é feita na transação). */
   const idsDoEscopo = useCallback(
     async (tx: Transacao, escopo: EscopoParcela): Promise<string[]> => {
       if (!tx.parcelaGrupoId || escopo === 'esta') return [tx.id];
@@ -441,17 +451,24 @@ function Interno({ perfil, children }: { perfil: PersonId; children: ReactNode }
   const editar = useCallback<FinancasCtx['editar']>(
     async (antigo, mudancas, escopo) => {
       const antes = extratoRef.current.itens;
-      const r = await executar(
+      return executar(
         'editar',
         async () => {
           const ids = await idsDoEscopo(antigo, escopo);
-          const { depois, antes: removidas } = await repo.trocarLancamentos(perfil, ids, (atuais) => aplicarMudancas(atuais, antigo, mudancas, escopo), conhecidosRef.current);
+          const { depois, antes: removidas } = await repo.trocarLancamentos(
+            perfil,
+            ids,
+            (atuais) => {
+              const selecionadas = escolherDoGrupo(atuais, antigo, escopo).filter((t) => atuais.some((a) => a.id === t.id));
+              return { remover: selecionadas, inserir: selecionadas.map((t) => aplicarMudancas(t, antigo, mudancas)) };
+            },
+            conhecidosRef.current
+          );
           tocarExtrato(removidas.map((t) => t.id), depois);
           return depois;
         },
         () => setExtrato((e) => ({ ...e, itens: antes }))
       );
-      return r;
     },
     [perfil, aplicarMudancas, idsDoEscopo, tocarExtrato]
   );
@@ -459,13 +476,19 @@ function Interno({ perfil, children }: { perfil: PersonId; children: ReactNode }
   const excluir = useCallback<FinancasCtx['excluir']>(
     async (tx, escopo) => {
       const antes = extratoRef.current.itens;
+      // Excluir só um lançamento some da tela na hora; volta se der erro.
+      if (!tx.parcelaGrupoId || escopo === 'esta') tocarExtrato([tx.id], []);
       return executar(
         'excluir',
         async () => {
           const ids = await idsDoEscopo(tx, escopo);
-          // Some da tela na hora; volta se der erro.
-          tocarExtrato(ids, []);
-          const { antes: removidas } = await repo.trocarLancamentos(perfil, ids, () => [], conhecidosRef.current);
+          const { antes: removidas } = await repo.trocarLancamentos(
+            perfil,
+            ids,
+            (atuais) => ({ remover: escolherDoGrupo(atuais, tx, escopo).filter((t) => atuais.some((a) => a.id === t.id)), inserir: [] }),
+            conhecidosRef.current
+          );
+          tocarExtrato(removidas.map((t) => t.id), []);
           return removidas;
         },
         () => setExtrato((e) => ({ ...e, itens: antes }))
@@ -490,7 +513,7 @@ function Interno({ perfil, children }: { perfil: PersonId; children: ReactNode }
       tocarExtrato(ids, []);
       return executar(
         'desfazer',
-        async () => (await repo.trocarLancamentos(perfil, ids, () => [], conhecidosRef.current)).antes,
+        async () => (await repo.trocarLancamentos(perfil, ids, (atuais) => ({ remover: atuais, inserir: [] }), conhecidosRef.current)).antes,
         () => setExtrato((e) => ({ ...e, itens: antes }))
       );
     },

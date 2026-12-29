@@ -24,7 +24,7 @@ vi.mock('@/services/firebase', async () => {
 });
 
 import * as repo from '@/services/financas/repositorio';
-import { montarLancamentos, lancamentoDaRecorrencia } from '@/lib/financas/lancamento';
+import { montarLancamentos, lancamentoDaRecorrencia, escolherDoGrupo } from '@/lib/financas/lancamento';
 import { normalizarResumo } from '@/lib/financas/normalizar';
 import { categoriasIniciais } from '@/lib/financas/categoriasPadrao';
 import type { Conta, Recorrencia, Transacao } from '@/lib/financas/tipos';
@@ -83,7 +83,7 @@ describe('lote atômico', () => {
   it('excluir devolve tudo a zero', async () => {
     const [t] = montar(5000, '2026-12-10');
     await repo.criarLancamentos(P, [t], conhecidos);
-    const r = await repo.trocarLancamentos(P, [t.id], () => [], conhecidos);
+    const r = await repo.trocarLancamentos(P, [t.id], (atuais) => ({ remover: atuais, inserir: [] }), conhecidos);
     expect(r.antes).toHaveLength(1);
     expect(await lerResumo('2026-12')).toEqual({ entrou: 0, saiu: 0, aReceber: 0, aPagar: 0, porCategoria: {} });
     expect(await lerNumero('contas', 'carteira', 'saldoCentavos')).toBe(0);
@@ -94,7 +94,7 @@ describe('lote atômico', () => {
   it('editar valor, categoria e mês mantém a soma exata', async () => {
     const [t] = montar(10000, '2026-12-20');
     await repo.criarLancamentos(P, [t], conhecidos);
-    await repo.trocarLancamentos(P, [t.id], ([atual]) => [{ ...atual, valorCentavos: 7777, categoriaId: 'lazer', data: '2027-01-02' }], conhecidos);
+    await repo.trocarLancamentos(P, [t.id], ([atual]) => ({ remover: [atual], inserir: [{ ...atual, valorCentavos: 7777, categoriaId: 'lazer', data: '2027-01-02' }] }), conhecidos);
     expect((await lerResumo('2026-12')).saiu).toBe(0);
     expect(await lerResumo('2027-01')).toEqual({ entrou: 0, saiu: 7777, aReceber: 0, aPagar: 0, porCategoria: { lazer: 7777 } });
     expect(await lerNumero('contas', 'carteira', 'saldoCentavos')).toBe(-7777);
@@ -106,7 +106,7 @@ describe('lote atômico', () => {
     await repo.criarLancamentos(P, [t], conhecidos);
     expect((await lerResumo('2027-01')).aPagar).toBe(9000);
     expect(await lerNumero('contas', 'carteira', 'saldoCentavos')).toBe(0);
-    await repo.trocarLancamentos(P, [t.id], ([a]) => [{ ...a, pago: true, pagoEm: hoje }], conhecidos);
+    await repo.trocarLancamentos(P, [t.id], ([a]) => ({ remover: [a], inserir: [{ ...a, pago: true, pagoEm: hoje }] }), conhecidos);
     expect(await lerResumo('2027-01')).toMatchObject({ aPagar: 0, saiu: 9000 });
     expect(await lerNumero('contas', 'carteira', 'saldoCentavos')).toBe(-9000);
   });
@@ -118,11 +118,32 @@ describe('lote atômico', () => {
     expect(await lerNumero('contas', 'carteira', 'saldoCentavos')).toBe(-3333); // só a 1ª está paga; as outras são contas a pagar
     const ids = await repo.idsDoGrupo(P, parcelas[0].parcelaGrupoId!);
     expect(ids.sort()).toEqual(parcelas.map((p) => p.id).sort());
-    await repo.trocarLancamentos(P, parcelas.slice(1).map((p) => p.id), () => [], conhecidos);
+    await repo.trocarLancamentos(P, parcelas.slice(1).map((p) => p.id), (atuais) => ({ remover: atuais, inserir: [] }), conhecidos);
     expect((await lerResumo('2026-12')).saiu).toBe(3333);
     expect(await lerResumo('2027-01')).toEqual({ entrou: 0, saiu: 0, aReceber: 0, aPagar: 0, porCategoria: {} });
     expect((await lerResumo('2027-02')).aPagar).toBe(0);
     expect(await lerNumero('contas', 'carteira', 'saldoCentavos')).toBe(-3333);
+  });
+
+  it('editar "esta e as próximas" não mexe nas parcelas anteriores nem no resumo delas', async () => {
+    const parcelas = montar(9000, '2026-10-05', { parcelas: 3 }); // 3000 cada, out/nov/dez, todas já pagas (passado/hoje)
+    await repo.criarLancamentos(P, parcelas, conhecidos);
+    const ids = await repo.idsDoGrupo(P, parcelas[0].parcelaGrupoId!);
+    // Mesma regra do contexto: ler o grupo todo, trocar só as parcelas >= 2.
+    await repo.trocarLancamentos(
+      P,
+      ids,
+      (atuais) => {
+        const sel = escolherDoGrupo(atuais, parcelas[1], 'proximas');
+        return { remover: sel, inserir: sel.map((t) => ({ ...t, valorCentavos: 4000, categoriaId: 'lazer' })) };
+      },
+      conhecidos
+    );
+    expect(await lerResumo('2026-10')).toEqual({ entrou: 0, saiu: 3000, aReceber: 0, aPagar: 0, porCategoria: { mercado: 3000 } });
+    expect(await lerResumo('2026-11')).toEqual({ entrou: 0, saiu: 4000, aReceber: 0, aPagar: 0, porCategoria: { lazer: 4000 } });
+    expect(await lerResumo('2026-12')).toEqual({ entrou: 0, saiu: 4000, aReceber: 0, aPagar: 0, porCategoria: { lazer: 4000 } });
+    expect(await lerNumero('contas', 'carteira', 'saldoCentavos')).toBe(-(3000 + 4000 + 4000));
+    expect((await getDoc(repo.docDe(P, 'transacoes', parcelas[0].id))).exists()).toBe(true);
   });
 
   it('duas gravações ao mesmo tempo somam (increment), sem perder nenhuma', async () => {

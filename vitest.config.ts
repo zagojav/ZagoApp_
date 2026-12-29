@@ -16,6 +16,17 @@ export default defineConfig({
         extends: true,
         test: { name: 'regras', include: ['testes/regras/**/*.test.ts'], testTimeout: 20000, sequence: { concurrent: false } },
       },
+      // ui -> teste de fumaça das telas de Finanças (react-native-web no servidor).
+      {
+        esbuild: { jsx: 'automatic' },
+        resolve: {
+          alias: [
+            { find: /^react-native$/, replacement: 'react-native-web' },
+            { find: /^@\//, replacement: `${path.resolve(__dirname)}/` },
+          ],
+        },
+        test: { name: 'ui', include: ['testes/ui/**/*.test.tsx'], environment: 'node', server: { deps: { inline: [/react-native-web/] } } },
+      },
     ],
   },
 });

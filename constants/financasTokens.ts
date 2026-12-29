@@ -34,6 +34,9 @@ export interface TokensFinancas {
   destaqueTexto: string;
   /** Texto sobre o botão de destaque, AA sobre `accent`. */
   sobreDestaque: string;
+  /** Texto principal e rótulo sobre o cartão de destaque (statsBg), AA. */
+  heroTexto: string;
+  heroRotulo: string;
   /** Cores de fatias e barras (gráficos, 3:1 contra o cartão). */
   categorias: string[];
 }
@@ -66,6 +69,12 @@ export function tokensFinancas(tema: ProfileTheme): TokensFinancas {
     candidatosBotao.find((c) => contraste(c, tema.accent) >= 4.5) ??
     (contraste('#FFFFFF', tema.accent) >= contraste('#000000', tema.accent) ? '#FFFFFF' : '#000000');
 
+  // Cartão de destaque do Resumo: usa o texto da paleta se passar AA, senão o melhor candidato.
+  const melhorSobre = (fundo: string, preferidos: string[]) =>
+    preferidos.find((c) => contraste(c, fundo) >= 4.5) ?? (contraste('#FFFFFF', fundo) >= contraste('#000000', fundo) ? '#FFFFFF' : '#000000');
+  const heroTexto = melhorSobre(tema.statsBg, [tema.statsText, tema.onPage, tema.text, tema.page]);
+  const heroRotulo = melhorSobre(tema.statsBg, [tema.statsLabel, tema.statsText, tema.onPage, tema.text, tema.page]);
+
   // Categorias: giram a partir do matiz do destaque do perfil.
   const matizBase = rgbParaHsl(hexParaRgb(tema.accent)).h;
   const categorias = Array.from({ length: 8 }, (_, i) =>
@@ -82,6 +91,8 @@ export function tokensFinancas(tema: ProfileTheme): TokensFinancas {
     suave: ajustarParaContraste(hslMuted, superficies, 4.5),
     destaqueTexto: ajustarParaContraste(hslAcento, superficies, 4.5),
     sobreDestaque,
+    heroTexto,
+    heroRotulo,
     categorias,
   };
 }

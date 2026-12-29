@@ -15,7 +15,7 @@ export function podeGastarPorDia(baseCentavos: number, hoje: DataISO): number {
 
 /**
  * Base do "pode gastar por dia": o que sobrou (já descontando as contas que
- * ainda vão sair) ou, se houver orçamento, o que resta dele — o que for menor.
+ * ainda vão sair) ou, se houver orçamento, o que resta dele (o que for menor).
  */
 export function baseParaGastar(p: { sobrouCentavos: number; aPagarCentavos: number; orcamentoRestanteCentavos: number | null }): number {
   const livre = p.sobrouCentavos - p.aPagarCentavos;

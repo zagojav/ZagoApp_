@@ -104,28 +104,36 @@ export async function idsDoGrupo(perfil: PersonId, grupoId: string): Promise<str
   return snap.docs.map((d) => d.id);
 }
 
+export interface Troca {
+  /** O que sai (como está no servidor agora). */
+  remover: Transacao[];
+  /** O que entra no lugar (mesmo id = edição). */
+  inserir: Transacao[];
+}
+
 /**
- * Troca os lançamentos `ids` pelo que `construir` devolver, lendo o estado
- * ATUAL dentro de uma transação (outro aparelho pode ter mudado). `construir`
- * recebe os lançamentos como estão no servidor; devolver [] = excluir.
+ * Lê `ids` DENTRO de uma transação (outro aparelho pode ter mudado algo) e
+ * troca o que `construir` mandar remover pelo que mandar inserir. Lançamentos
+ * lidos que `construir` não citar ficam intocados. Resumo, saldo e uso das
+ * categorias são ajustados na mesma transação.
  */
 export async function trocarLancamentos(
   perfil: PersonId,
   ids: string[],
-  construir: (atuais: Transacao[]) => Transacao[],
+  construir: (atuais: Transacao[]) => Troca,
   conhecidos: Conhecidos
 ): Promise<{ antes: Transacao[]; depois: Transacao[] }> {
   return comTempo(
     runTransaction(db, async (t) => {
       const snaps = await Promise.all(ids.map((id) => t.get(docDe(perfil, 'transacoes', id))));
       const atuais = snaps.filter((s) => s.exists()).map((s) => normalizarTransacao(s.id, s.data() as DocumentData));
-      const depois = construir(atuais);
-      const plano = planejarEscrita({ remover: atuais, inserir: depois });
-      escreverPlano(t as never, perfil, plano, conhecidos);
-      return { antes: atuais, depois };
+      const { remover, inserir } = construir(atuais);
+      escreverPlano(t as never, perfil, planejarEscrita({ remover, inserir }), conhecidos);
+      return { antes: remover, depois: inserir };
     })
   );
 }
+
 
 // ---- Extrato paginado -------------------------------------------------------------
 

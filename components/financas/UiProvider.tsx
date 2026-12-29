@@ -76,7 +76,7 @@ function Toast({ aviso, onFechar }: { aviso: Aviso & { chave: number }; onFechar
           ...shadow(3),
         }}
       >
-        <Text style={{ flex: 1, color: erro ? tk.despesa : tema.statsText, fontSize: 15, fontWeight: '600', paddingVertical: Spacing.md }}>
+        <Text style={{ flex: 1, color: erro ? tk.despesa : tk.heroTexto, fontSize: 15, fontWeight: '600', paddingVertical: Spacing.md }}>
           {erro ? '⚠ ' : '✓ '}
           {aviso.texto}
         </Text>
@@ -91,11 +91,11 @@ function Toast({ aviso, onFechar }: { aviso: Aviso & { chave: number }; onFechar
             accessibilityLabel={aviso.acao.rotulo}
             style={{ minHeight: TAP_TARGET, paddingHorizontal: Spacing.lg, justifyContent: 'center' }}
           >
-            <Text style={{ color: erro ? tk.despesa : tema.statsLabel, fontSize: 15, fontWeight: '800', textDecorationLine: 'underline' }}>{aviso.acao.rotulo}</Text>
+            <Text style={{ color: erro ? tk.despesa : tk.heroRotulo, fontSize: 15, fontWeight: '800', textDecorationLine: 'underline' }}>{aviso.acao.rotulo}</Text>
           </Pressable>
         ) : (
           <Pressable onPress={onFechar} accessibilityRole="button" accessibilityLabel="Dispensar aviso" style={{ width: TAP_TARGET, height: TAP_TARGET, alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ color: erro ? tk.despesa : tema.statsLabel, fontSize: 18 }}>✕</Text>
+            <Text style={{ color: erro ? tk.despesa : tk.heroRotulo, fontSize: 18 }}>✕</Text>
           </Pressable>
         )}
       </Animated.View>
