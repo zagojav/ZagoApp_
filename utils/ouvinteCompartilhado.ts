@@ -52,7 +52,7 @@ export function criarOuvinteCompartilhado<T>(
       if (!fechar) {
         fechar = iniciar(
           (dados) => emitir({ dados, carregando: false, erro: null }),
-          (erro) => emitir({ ...estado, carregando: false, erro: registrarErro(prefixo, 'ouvir', erro) })
+          (erro) => emitir({ ...estado, carregando: false, erro: registrarErro(prefixo, 'ouvir', erro, 'carregar') })
         );
       }
       // Entrega o estado de agora: pode ter mudado entre o render e o efeito.
