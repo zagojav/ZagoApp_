@@ -63,18 +63,20 @@ export const casa = StyleSheet.create({
   chipActive: { backgroundColor: Casa.accent, borderColor: Casa.accent },
   chipText: { fontSize: 12, color: Casa.ink, fontWeight: '600' },
   chipTextActive: { color: Casa.onAccent },
+  // Sobre Casa.page: inkMuted dava 1.98:1. inkOnPage passa AA (5.3:1).
   filterLabel: {
     fontSize: 10,
     fontWeight: '700',
-    color: Casa.inkMuted,
+    color: Casa.inkOnPage,
     letterSpacing: 0.8,
     textTransform: 'uppercase',
   },
 
   // ---- Estados vazios ----------------------------------------------------
   emptyState: { alignItems: 'center', justifyContent: 'center', paddingVertical: Spacing.xxxl + Spacing.lg },
-  emptyText: { fontSize: 15, color: Casa.ink, fontWeight: '600', opacity: 0.75 },
-  emptySubtext: { fontSize: 12, color: Casa.ink, opacity: 0.55, marginTop: Spacing.xs + 2 },
+  // Sem opacidade: ink a 75% e 55% sobre Casa.page caía para ~3.4 e ~2.3:1.
+  emptyText: { fontSize: 15, color: Casa.inkOnPage, fontWeight: '600' },
+  emptySubtext: { fontSize: 12, color: Casa.inkOnPage, marginTop: Spacing.xs + 2 },
 
   // ---- Modal (sheet) -----------------------------------------------------
   modalOverlay: { flex: 1, backgroundColor: Sheet.scrim, justifyContent: 'flex-end', alignItems: 'center' },
