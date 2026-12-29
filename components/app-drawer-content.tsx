@@ -49,6 +49,7 @@ export function AppDrawerContent(props: DrawerContentComponentProps) {
     { label: 'Pets', icon: '🐾', screen: 'pets' },
     { label: 'Afazeres', icon: '✅', screen: 'afazeres' },
     { label: 'Configurações', icon: '⚙️', screen: 'settings' },
+    { label: 'Ajuda', icon: '❓', screen: 'ajuda' },
   ];
 
   return (

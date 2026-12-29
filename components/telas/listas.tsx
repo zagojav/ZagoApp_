@@ -9,6 +9,7 @@ import {
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { casa } from '@/constants/casaStyles';
+import { TourGuiado } from '@/components/ajuda/TourGuiado';
 import { Casa, HEADER_MENU_SLOT, Radius, Spacing, shadow } from '@/constants/design';
 
 const initialLists = [
@@ -31,6 +32,7 @@ export default function ListasScreen() {
 
   return (
     <View style={casa.container}>
+      <TourGuiado secao="listas" />
       <View style={[casa.header, styles.header, { paddingTop: insets.top + 14 }]}>
         <Text style={casa.headerTitleFlex}>Listas</Text>
       </View>

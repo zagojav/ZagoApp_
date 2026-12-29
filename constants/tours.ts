@@ -19,13 +19,13 @@ export const TOURS: Record<SecaoTour, { nome: string; passos: PassoTour[] }> = {
     nome: 'Listas',
     passos: [
       { titulo: 'Mercado e Farmácia', texto: 'Toque numa lista para abrir. Todos da casa veem as mudanças na hora.' },
-      { titulo: 'Estou no mercado', texto: 'Dentro do Mercado há um modo simples para usar com o carrinho na mão.' },
+      { titulo: 'Estou no mercado', texto: 'Dentro do Mercado, ligue este botão para marcar os itens conforme coloca no carrinho.' },
     ],
   },
   pets: {
     nome: 'Pets',
     passos: [
-      { titulo: 'Um pet de cada vez', texto: 'Escolha o pet no alto para ver as anotações dele.' },
+      { titulo: 'Um bloco por pet', texto: 'Cada pet tem as suas anotações. Toque para adicionar ou editar.' },
       { titulo: 'Anotações com data', texto: 'Escreva a data no formato dia/mês (15/01). No dia, a anotação aparece no painel Hoje.' },
     ],
   },

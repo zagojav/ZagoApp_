@@ -9,6 +9,7 @@ import { usePets } from '@/hooks/usePets';
 import { useActiveProfile } from '@/hooks/useActiveProfile';
 import { PERSON_PROFILES } from '@/constants/personProfiles';
 import { casa } from '@/constants/casaStyles';
+import { TourGuiado } from '@/components/ajuda/TourGuiado';
 import { showConfirm } from '@/utils/alert';
 import { useAcaoComTrava, executarComAviso } from '@/hooks/useAcaoComTrava';
 import { AvisoErro } from '@/components/aviso-erro';
@@ -135,6 +136,7 @@ export default function PetsScreen() {
 
   return (
     <View style={casa.container}>
+      <TourGuiado secao="pets" />
       <View style={[casa.header, styles.header, { paddingTop: insets.top + 14 }]}>
         <Text style={casa.headerTitleFlex} accessibilityRole="header">Pets</Text>
       </View>

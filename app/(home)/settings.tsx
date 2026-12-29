@@ -5,6 +5,8 @@ import { alterarPin, traduzirErroPin } from '@/utils/pin';
 import { useActiveProfile } from '@/hooks/useActiveProfile';
 import { PinPad } from '@/components/pin-pad';
 import { DrawerMenuButton } from '@/components/drawer-menu-button';
+import { TourGuiado } from '@/components/ajuda/TourGuiado';
+import { TermoComAjuda } from '@/components/ajuda/TermoComAjuda';
 import { PERSON_PROFILES } from '@/constants/personProfiles';
 import { PROFILE_THEMES } from '@/constants/profileTheme';
 import { Casa, Radius, Spacing, shadow } from '@/constants/design';
@@ -96,10 +98,12 @@ export default function SettingsScreen() {
   return (
     <View style={[styles.container, { backgroundColor: theme.page }]}>
       <DrawerMenuButton />
+      <TourGuiado secao="configuracoes" />
       <Text style={[styles.title, { color: theme.onPage }]} accessibilityRole="header">Configurações</Text>
       <Text style={[styles.subtitle, { color: theme.textOnPage }]}>
         Alterar PIN de {profile.name}
       </Text>
+      <TermoComAjuda texto="O que é o PIN?" termo="pin" corTexto={theme.textOnPage} corFundo={theme.page} />
 
       {step !== 'done' && (
         <View style={styles.stepper}>
