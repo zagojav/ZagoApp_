@@ -42,3 +42,6 @@ app-example
 /ios
 /android
 .vercel
+
+# log do emulador do Firestore
+firestore-debug.log

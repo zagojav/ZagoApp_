@@ -18,6 +18,7 @@ export default function HomeLayout() {
       <Drawer.Screen name="listas" options={{ drawerLabel: 'Listas' }} />
       <Drawer.Screen name="pets" options={{ drawerLabel: 'Pets' }} />
       <Drawer.Screen name="afazeres" options={{ drawerLabel: 'Afazeres' }} />
+      <Drawer.Screen name="financas" options={{ drawerLabel: 'Finanças' }} />
       <Drawer.Screen name="settings" options={{ drawerLabel: 'Configurações' }} />
     </Drawer>
   );

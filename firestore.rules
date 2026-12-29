@@ -298,8 +298,97 @@ service cloud.firestore {
 
     // --- Finanças (privadas por perfil) -------------------------------------
     // Só o token do próprio perfil. Nem anônimo, nem outro perfil da família.
-    match /usuarios/{perfilId}/financas/{documento=**} {
-      allow read, write: if dono(perfilId);
+    // Cada documento tem a sua regra (leitura/exclusão: só o dono; gravação:
+    // só o dono, com tipo e tamanho conferidos). Não existe mais o curinga
+    // `{documento=**}`: regras somam (OU), então um curinga liberaria tudo
+    // e anularia a validação. O que não está listado aqui é negado.
+    function numOk(valor, min, max) {
+      return valor is int && valor >= min && valor <= max;
+    }
+
+    match /usuarios/{perfilId}/financas/config {
+      allow read, delete: if dono(perfilId);
+      allow create, update: if dono(perfilId)
+                            && request.resource.data.get('ocultarSempre', false) is bool
+                            && request.resource.data.get('onboardingFeito', false) is bool
+                            && request.resource.data.get('categoriasCriadas', false) is bool
+                            && (request.resource.data.get('rendaMensalCentavos', null) == null
+                                || numOk(request.resource.data.get('rendaMensalCentavos', null), 0, 99999999999))
+                            && request.resource.data.get('alertasDispensados', {}) is map;
+    }
+
+    match /usuarios/{perfilId}/financas/dados/transacoes/{id} {
+      allow read, delete: if dono(perfilId);
+      allow create, update: if dono(perfilId)
+                            && numOk(request.resource.data.valorCentavos, 1, 99999999999)
+                            && request.resource.data.get('tipo', 'despesa') in ['despesa', 'receita', 'transferencia']
+                            && str(request.resource.data.get('data', ''), 10)
+                            && str(request.resource.data.get('descricao', ''), 200)
+                            && strOrNull(request.resource.data.get('categoriaId', null), 60)
+                            && strOrNull(request.resource.data.get('contaId', null), 60)
+                            && strOrNull(request.resource.data.get('contaDestinoId', null), 60)
+                            && strOrNull(request.resource.data.get('parcelaGrupoId', null), 60)
+                            && request.resource.data.get('pago', true) is bool;
+    }
+
+    match /usuarios/{perfilId}/financas/dados/resumos/{mes} {
+      allow read, delete: if dono(perfilId);
+      allow create, update: if dono(perfilId)
+                            && mes.size() == 7
+                            && request.resource.data.get('entrou', 0) is int
+                            && request.resource.data.get('saiu', 0) is int
+                            && request.resource.data.get('aReceber', 0) is int
+                            && request.resource.data.get('aPagar', 0) is int
+                            && request.resource.data.get('porCategoria', {}) is map;
+    }
+
+    match /usuarios/{perfilId}/financas/dados/contas/{id} {
+      allow read, delete: if dono(perfilId);
+      allow create, update: if dono(perfilId)
+                            && str(request.resource.data.get('nome', ''), 60)
+                            && request.resource.data.get('saldoCentavos', 0) is int
+                            && request.resource.data.get('arquivada', false) is bool;
+    }
+
+    match /usuarios/{perfilId}/financas/dados/categorias/{id} {
+      allow read, delete: if dono(perfilId);
+      allow create, update: if dono(perfilId)
+                            && str(request.resource.data.get('nome', ''), 40)
+                            && str(request.resource.data.get('icone', ''), 8)
+                            && request.resource.data.get('usos', 0) is int
+                            && request.resource.data.get('arquivada', false) is bool;
+    }
+
+    match /usuarios/{perfilId}/financas/dados/orcamentos/{id} {
+      allow read, delete: if dono(perfilId);
+      allow create, update: if dono(perfilId)
+                            && numOk(request.resource.data.get('limiteCentavos', 0), 0, 99999999999);
+    }
+
+    match /usuarios/{perfilId}/financas/dados/metas/{id} {
+      allow read, delete: if dono(perfilId);
+      allow create, update: if dono(perfilId)
+                            && str(request.resource.data.get('nome', ''), 60)
+                            && numOk(request.resource.data.get('alvoCentavos', 0), 0, 99999999999)
+                            && request.resource.data.get('guardadoCentavos', 0) is int
+                            && request.resource.data.get('aportes', []) is list
+                            && request.resource.data.get('aportes', []).size() <= 500;
+    }
+
+    match /usuarios/{perfilId}/financas/dados/dividas/{id} {
+      allow read, delete: if dono(perfilId);
+      allow create, update: if dono(perfilId)
+                            && str(request.resource.data.get('nome', ''), 60)
+                            && numOk(request.resource.data.get('saldoCentavos', 0), 0, 99999999999)
+                            && numOk(request.resource.data.get('minimoCentavos', 0), 0, 99999999999);
+    }
+
+    match /usuarios/{perfilId}/financas/dados/recorrencias/{id} {
+      allow read, delete: if dono(perfilId);
+      allow create, update: if dono(perfilId)
+                            && str(request.resource.data.get('descricao', ''), 120)
+                            && numOk(request.resource.data.get('valorCentavos', 0), 0, 99999999999)
+                            && request.resource.data.get('ativa', true) is bool;
     }
 
     // --- Segredos do servidor ---------------------------------------------
