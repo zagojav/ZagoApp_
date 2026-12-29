@@ -1,6 +1,7 @@
 import { StyleSheet } from 'react-native';
 import { APP_MAX_WIDTH, HEADER_ACTION_SLOT, Radius, shadow, Sheet, Spacing, Type } from '@/constants/design';
 import type { ProfileTheme } from '@/constants/profileTheme';
+import { blend, legivel, parLegivel } from '@/utils/contraste';
 
 /**
  * Estilos da tela pessoal, gerados a partir da paleta de cada pessoa.
@@ -16,6 +17,17 @@ import type { ProfileTheme } from '@/constants/profileTheme';
  *     vez de emojis soltos com margens diferentes entre si.
  */
 export function makeProfileStyles(t: ProfileTheme) {
+  // Contraste AA (4.5:1) sem mudar a paleta: para cada fundo, o primeiro token
+  // da própria paleta que fica legível. Onde nenhum texto passa sobre a cor
+  // (rosa médio da Emanuella), o fundo vira o tom mais fechado da paleta.
+  // Conferido em testes/unit/ouvinte-e-contraste.test.ts.
+  const cabecalho = parLegivel([t.headerBg, t.accent], [t.headerSubtitle, t.headerTitle, t.text]);
+  const estatisticas = parLegivel([t.statsBg, t.accent], [t.statsLabel, t.statsText, t.text]);
+  const mutedNoCard = legivel(t.card, [t.textMuted, t.textOnPage, t.text]);
+  const mutedNoRebaixado = legivel(t.cardSunken, [t.textMuted, t.textOnPage, t.text]);
+  const seloFundo = blend(t.accentSoft, t.card);
+  const seloTexto = legivel(seloFundo, [t.onCardAccent, t.text]);
+  const textoNoDestaque = legivel(t.accent, [t.onAccent, t.page, t.text]);
   return StyleSheet.create({
     container: { flex: 1, backgroundColor: t.page },
 
@@ -24,7 +36,7 @@ export function makeProfileStyles(t: ProfileTheme) {
       paddingHorizontal: Spacing.xl,
       paddingBottom: Spacing.xl,
       paddingRight: HEADER_ACTION_SLOT,
-      backgroundColor: t.headerBg,
+      backgroundColor: cabecalho.fundo,
       borderBottomLeftRadius: Radius.xl,
       borderBottomRightRadius: Radius.xl,
     },
@@ -34,14 +46,14 @@ export function makeProfileStyles(t: ProfileTheme) {
       color: t.headerTitle,
       letterSpacing: 0.4,
     },
-    headerSubtitle: { fontSize: 13, color: t.headerSubtitle, marginTop: 3, fontWeight: '500' },
+    headerSubtitle: { fontSize: 13, color: cabecalho.texto, marginTop: 3, fontWeight: '500' },
 
     content: { flex: 1 },
     contentInner: { paddingHorizontal: Spacing.xl, paddingTop: Spacing.xl, paddingBottom: Spacing.lg },
 
     // ---- Estatísticas ----------------------------------------------------
     statsCard: {
-      backgroundColor: t.statsBg,
+      backgroundColor: estatisticas.fundo,
       borderRadius: Radius.lg,
       paddingVertical: Spacing.xl,
       marginBottom: Spacing.md,
@@ -51,10 +63,10 @@ export function makeProfileStyles(t: ProfileTheme) {
     },
     statItem: { flex: 1, alignItems: 'center', justifyContent: 'center' },
     statDivider: { width: 1, alignSelf: 'stretch', marginVertical: Spacing.xs, backgroundColor: t.statsDivider },
-    statNumber: { fontSize: 30, fontWeight: '700', color: t.statsText, lineHeight: 34 },
+    statNumber: { fontSize: 30, fontWeight: '700', color: legivel(estatisticas.fundo, [t.statsText, estatisticas.texto]), lineHeight: 34 },
     statLabel: {
       fontSize: 11,
-      color: t.statsLabel,
+      color: estatisticas.texto,
       fontWeight: '700',
       letterSpacing: 0.8,
       textTransform: 'uppercase',
@@ -99,7 +111,7 @@ export function makeProfileStyles(t: ProfileTheme) {
       alignItems: 'center',
       ...shadow(1),
     },
-    addSmallIcon: { fontSize: 19, lineHeight: 21, color: t.onAccent, fontWeight: '700' },
+    addSmallIcon: { fontSize: 19, lineHeight: 21, color: textoNoDestaque, fontWeight: '700' },
     emptyCard: {
       backgroundColor: t.card,
       borderRadius: Radius.md,
@@ -107,7 +119,7 @@ export function makeProfileStyles(t: ProfileTheme) {
       paddingHorizontal: Spacing.lg,
       alignItems: 'center',
     },
-    emptyText: { fontSize: 13, color: t.textMuted, textAlign: 'center' },
+    emptyText: { fontSize: 13, color: mutedNoCard, textAlign: 'center' },
 
     // ---- Tarefas ---------------------------------------------------------
     taskItem: {
@@ -134,7 +146,7 @@ export function makeProfileStyles(t: ProfileTheme) {
     taskCheckmark: { fontSize: 12, lineHeight: 14, color: t.card, fontWeight: '700' },
     taskBody: { flex: 1, justifyContent: 'center' },
     taskText: { fontSize: 14, fontWeight: '600', color: t.text, lineHeight: 19 },
-    taskTextCompleted: { color: t.textMuted, textDecorationLine: 'line-through' },
+    taskTextCompleted: { color: mutedNoRebaixado, textDecorationLine: 'line-through' },
     /** Selo "atividade da casa": fundo suave + cor de destaque legível.
      *  Antes usava a mesma cor do cartão e sumia por completo. */
     orgTaskBadge: {
@@ -147,7 +159,7 @@ export function makeProfileStyles(t: ProfileTheme) {
       fontSize: 10,
       fontWeight: '700',
       letterSpacing: 0.4,
-      color: t.onCardAccent,
+      color: seloTexto,
       overflow: 'hidden',
     },
     taskActionBtn: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
@@ -166,7 +178,7 @@ export function makeProfileStyles(t: ProfileTheme) {
     tableHeaderText: {
       fontSize: 10,
       fontWeight: '700',
-      color: t.textMuted,
+      color: mutedNoRebaixado,
       letterSpacing: 0.8,
       textTransform: 'uppercase',
     },
@@ -185,7 +197,7 @@ export function makeProfileStyles(t: ProfileTheme) {
     colDate: { flex: 1 },
     colActions: { width: 30 },
     cellText: { fontSize: 13, color: t.text, fontWeight: '500' },
-    cellDate: { fontSize: 12, color: t.textMuted, fontWeight: '600' },
+    cellDate: { fontSize: 12, color: mutedNoCard, fontWeight: '600' },
     reminderCheckbox: {
       width: 22,
       height: 22,
@@ -197,7 +209,7 @@ export function makeProfileStyles(t: ProfileTheme) {
     },
     reminderCheckIcon: { fontSize: 11, lineHeight: 13, color: t.card, fontWeight: '700' },
     reminderCheckboxDone: { backgroundColor: t.onCardAccent, borderColor: t.onCardAccent },
-    cellTextDone: { color: t.textMuted, textDecorationLine: 'line-through' },
+    cellTextDone: { color: mutedNoCard, textDecorationLine: 'line-through' },
     /** Cabeçalho da gaveta "Concluídos" — o lugar para onde vão os
      *  lembretes marcados, em vez de eles simplesmente sumirem. */
     completedToggle: { paddingVertical: Spacing.md, paddingHorizontal: Spacing.xs },
@@ -309,7 +321,7 @@ export function makeProfileStyles(t: ProfileTheme) {
       ...shadow(1),
     },
     confirmBtnDisabled: { opacity: 0.45 },
-    confirmBtnText: { fontSize: 15, fontWeight: '700', color: t.onAccent },
+    confirmBtnText: { fontSize: 15, fontWeight: '700', color: textoNoDestaque },
     /** Dica embaixo do campo, explicando por que Salvar está desligado. */
     fieldHint: { fontSize: 12, color: Sheet.muted, marginTop: Spacing.sm - 2 },
   });

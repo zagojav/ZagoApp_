@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/utils/alert', () => ({ showAlert: vi.fn() }));
 
 import { criarOuvinteCompartilhado } from '@/utils/ouvinteCompartilhado';
-import { contraste, legivel, MINIMO_AA, parLegivel } from '@/utils/contraste';
+import { blend, contraste, legivel, MINIMO_AA, parLegivel } from '@/utils/contraste';
 import { CALENDAR_THEMES, PROFILE_THEMES } from '@/constants/profileTheme';
 
 describe('criarOuvinteCompartilhado', () => {
@@ -78,6 +78,9 @@ describe('contraste', () => {
       const est = parLegivel([t.statsBg, t.accent], [t.statsLabel, t.statsText, t.text]);
       expect(contraste(est.texto, est.fundo)).toBeGreaterThanOrEqual(MINIMO_AA);
       expect(contraste(legivel(t.accent, [t.onAccent, t.page, t.text]), t.accent)).toBeGreaterThanOrEqual(MINIMO_AA);
+      expect(contraste(legivel(t.cardSunken, [t.textMuted, t.textOnPage, t.text]), t.cardSunken)).toBeGreaterThanOrEqual(MINIMO_AA);
+      const selo = blend(t.accentSoft, t.card);
+      expect(contraste(legivel(selo, [t.onCardAccent, t.text]), selo)).toBeGreaterThanOrEqual(MINIMO_AA);
     }
   });
 });

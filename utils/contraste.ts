@@ -20,6 +20,11 @@ export function paraRgb(cor: string, base: string = '#FFFFFF'): Rgb {
   return [r, g, b].map((c, i) => c * alfa + fundo[i] * (1 - alfa)) as Rgb;
 }
 
+/** Cor translúcida já misturada sobre o fundo, em #rrggbb. */
+export function blend(cor: string, fundo: string): string {
+  return '#' + paraRgb(cor, fundo).map((c) => Math.round(c).toString(16).padStart(2, '0')).join('');
+}
+
 function luminancia([r, g, b]: Rgb): number {
   const canal = (c: number) => {
     const s = c / 255;
