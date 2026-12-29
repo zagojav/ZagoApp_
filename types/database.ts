@@ -164,6 +164,11 @@ export interface ShoppingItem {
   brand: string | null;
   /** Mercado escolhido para este item na hora de fechar a compra. */
   targetMarket: string | null;
+  /** Preço por unidade da lista (por kg, por un...), em centavos inteiros. */
+  priceCents?: number | null;
+  observacao?: string | null;
+  /** Marca os itens criados por uma importação de CSV (serve para desfazer). */
+  importacaoId?: string | null;
   collected: boolean;
   collectedBy: PersonId | null;
   collectedByName: string | null;

@@ -12,6 +12,8 @@ import {
   Timestamp,
 } from 'firebase/firestore';
 import { db } from '@/services/firebase';
+import { withTimeout } from '@/utils/withTimeout';
+import { logCompras } from '@/lib/compras/erros';
 import type { PersonId, ShoppingAisle, ShoppingCategory, ShoppingItem, ShoppingUnit } from '@/types/database';
 
 /**
@@ -45,11 +47,17 @@ export interface NewShoppingItem {
   aisle: ShoppingAisle;
   gtin: string | null;
   brand: string | null;
+  /** Campos opcionais da lista de compras (Mercado). */
+  priceCents?: number | null;
+  observacao?: string | null;
+  targetMarket?: string | null;
 }
 
 interface UseShoppingItemsResult {
   items: ShoppingItem[];
   loading: boolean;
+  /** Código do erro ao escutar a lista (ex: permission-denied), ou null. */
+  erroEscuta: string | null;
   addItem: (input: NewShoppingItem, person: PersonId, personName: string) => Promise<void>;
   updateItem: (id: string, patch: Partial<NewShoppingItem>) => Promise<void>;
   removeItem: (id: string) => Promise<void>;
@@ -110,6 +118,11 @@ export function parseLegacyQuantity(raw: string | undefined): {
   return { quantity, unit, quantityNote: leftover || null };
 }
 
+/** Toda gravação tem limite de 10 s: sem rede, o app avisa em vez de ficar esperando. */
+function comTempo<T>(promessa: Promise<T>): Promise<T> {
+  return withTimeout(promessa, 10000);
+}
+
 function toShoppingItem(id: string, data: Record<string, unknown>): ShoppingItem {
   return {
     id,
@@ -122,6 +135,9 @@ function toShoppingItem(id: string, data: Record<string, unknown>): ShoppingItem
     gtin: (data.gtin as string | null) ?? null,
     brand: (data.brand as string | null) ?? null,
     targetMarket: (data.targetMarket as string | null) ?? null,
+    priceCents: typeof data.priceCents === 'number' ? data.priceCents : null,
+    observacao: (data.observacao as string | null) ?? null,
+    importacaoId: (data.importacaoId as string | null) ?? null,
     collected: (data.collected as boolean) ?? false,
     collectedBy: (data.collectedBy as PersonId | null) ?? null,
     collectedByName: (data.collectedByName as string | null) ?? null,
@@ -141,6 +157,7 @@ function createdAtMillis(item: ShoppingItem): number {
 export function useShoppingItems(listId: string): UseShoppingItemsResult {
   const [items, setItems] = useState<ShoppingItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [erroEscuta, setErroEscuta] = useState<string | null>(null);
   const migrationAttempted = useRef(false);
 
   const itemsRef = useCallback(() => collection(db, 'shopping_lists', listId, 'items'), [listId]);
@@ -214,10 +231,11 @@ export function useShoppingItems(listId: string): UseShoppingItemsResult {
         const next = snap.docs.map((d) => toShoppingItem(d.id, d.data()));
         next.sort((a, b) => createdAtMillis(a) - createdAtMillis(b));
         setItems(next);
+        setErroEscuta(null);
         setLoading(false);
       },
       (error) => {
-        console.error(`Erro ao escutar shopping_lists/${listId}/items:`, error);
+        setErroEscuta(logCompras('escutar itens', error).codigo);
         setLoading(false);
       }
     );
@@ -228,10 +246,12 @@ export function useShoppingItems(listId: string): UseShoppingItemsResult {
   const addItem = useCallback(
     async (input: NewShoppingItem, person: PersonId, personName: string) => {
       const ref = doc(itemsRef());
-      await setDoc(ref, {
+      await comTempo(setDoc(ref, {
         ...input,
+        priceCents: input.priceCents ?? null,
+        observacao: input.observacao ?? null,
         quantityNote: null,
-        targetMarket: null,
+        targetMarket: input.targetMarket ?? null,
         collected: false,
         collectedBy: null,
         collectedByName: null,
@@ -239,21 +259,21 @@ export function useShoppingItems(listId: string): UseShoppingItemsResult {
         addedBy: person,
         addedByName: personName,
         createdAt: serverTimestamp(),
-      });
+      }));
     },
     [itemsRef]
   );
 
   const updateItem = useCallback(
     async (id: string, patch: Partial<NewShoppingItem>) => {
-      await updateDoc(doc(db, 'shopping_lists', listId, 'items', id), patch);
+      await comTempo(updateDoc(doc(db, 'shopping_lists', listId, 'items', id), patch));
     },
     [listId]
   );
 
   const removeItem = useCallback(
     async (id: string) => {
-      await deleteDoc(doc(db, 'shopping_lists', listId, 'items', id));
+      await comTempo(deleteDoc(doc(db, 'shopping_lists', listId, 'items', id)));
     },
     [listId]
   );
@@ -261,12 +281,12 @@ export function useShoppingItems(listId: string): UseShoppingItemsResult {
   const toggleCollected = useCallback(
     async (item: ShoppingItem, person: PersonId, personName: string) => {
       const next = !item.collected;
-      await updateDoc(doc(db, 'shopping_lists', listId, 'items', item.id), {
+      await comTempo(updateDoc(doc(db, 'shopping_lists', listId, 'items', item.id), {
         collected: next,
         collectedBy: next ? person : null,
         collectedByName: next ? personName : null,
         collectedAt: next ? serverTimestamp() : null,
-      });
+      }));
     },
     [listId]
   );
@@ -290,10 +310,10 @@ export function useShoppingItems(listId: string): UseShoppingItemsResult {
           collectedAt: null,
         });
       }
-      await batch.commit();
+      await comTempo(batch.commit());
     },
     [listId]
   );
 
-  return { items, loading, addItem, updateItem, removeItem, toggleCollected, setTargetMarket, clearCollected };
+  return { items, loading, erroEscuta, addItem, updateItem, removeItem, toggleCollected, setTargetMarket, clearCollected };
 }
