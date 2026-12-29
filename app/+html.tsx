@@ -17,7 +17,7 @@ export default function Root({ children }: PropsWithChildren) {
         <ScrollViewStyleReset />
 
         <title>ZagoApp</title>
-        <meta name="description" content="Organização da família Zago — afazeres, listas, pets e calendário." />
+        <meta name="description" content="Organização da família Zago: afazeres, listas, pets e calendário." />
 
         {/* App privado: fora de buscador. O robots.txt cobre quem respeita o
             arquivo; esta meta cobre quem chega por link direto. */}

@@ -47,7 +47,11 @@ export function PinPad({
 
   return (
     <View style={styles.container}>
-      <View style={styles.dotsRow}>
+      <View
+        style={styles.dotsRow}
+        accessible
+        accessibilityLabel={`${digits.length} de ${length} dígitos digitados`}
+      >
         {Array.from({ length }).map((_, i) => (
           <View
             key={i}
@@ -68,6 +72,10 @@ export function PinPad({
             onPress={() => handlePress(key)}
             disabled={key === '' || disabled}
             activeOpacity={0.55}
+            accessible={key !== ''}
+            accessibilityRole="button"
+            accessibilityLabel={key === '⌫' ? 'Apagar' : key}
+            accessibilityState={{ disabled: key === '' || !!disabled }}
           >
             <Text style={[styles.keyText, { color: textColor }]}>{key}</Text>
           </TouchableOpacity>
