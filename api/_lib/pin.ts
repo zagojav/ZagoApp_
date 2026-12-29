@@ -19,8 +19,25 @@ const TAMANHO = 64;
 export const COLECAO_SEGREDOS = 'segredos_pin';
 const COLECAO_TENTATIVAS = 'tentativas_pin';
 
-export const MAX_ERROS = 5;
+/** Por perfil: 5 erros em 15 min bloqueiam aquele perfil por 15 min. */
+export const MAX_ERROS_PERFIL = 5;
+/** Por IP: 15 erros. A família divide o mesmo Wi-Fi (mesmo IP), então um
+ *  limite de 5 bloquearia todo mundo por causa de um só perfil. */
+export const MAX_ERROS_IP = 15;
 export const BLOQUEIO_MS = 15 * 60 * 1000;
+
+/** Chave de contagem com o próprio limite. */
+export interface ChaveTentativa {
+  id: string;
+  max: number;
+}
+
+export function chavesDeTentativa(perfilId: string, ipHash: string): ChaveTentativa[] {
+  return [
+    { id: 'perfil_' + perfilId, max: MAX_ERROS_PERFIL },
+    { id: 'ip_' + ipHash, max: MAX_ERROS_IP },
+  ];
+}
 
 /** Mesmo formato que o app grava hoje em users.pinHash (hex minúsculo). */
 export function sha256Hex(pin: string): string {
@@ -54,8 +71,8 @@ export async function conferirSegredo(pin: string, segredo: SegredoPin): Promise
 }
 
 /** Barra a tentativa se o perfil OU o IP estiver bloqueado. */
-export async function exigirNaoBloqueado(db: Firestore, chaves: string[]): Promise<void> {
-  const docs = await comTimeout(db.getAll(...chaves.map((c) => db.collection(COLECAO_TENTATIVAS).doc(c))));
+export async function exigirNaoBloqueado(db: Firestore, chaves: ChaveTentativa[]): Promise<void> {
+  const docs = await comTimeout(db.getAll(...chaves.map((c) => db.collection(COLECAO_TENTATIVAS).doc(c.id))));
   const agora = Date.now();
   const maiorBloqueio = Math.max(0, ...docs.map((d) => (d.get('bloqueadoAte') as number | undefined) ?? 0));
   if (maiorBloqueio > agora) {
@@ -65,25 +82,26 @@ export async function exigirNaoBloqueado(db: Firestore, chaves: string[]): Promi
   }
 }
 
-/** Soma um erro em cada chave; na 5ª dentro de 15 min, bloqueia por 15 min. */
-export async function registrarErro(db: Firestore, chaves: string[]): Promise<number> {
+/** Soma um erro em cada chave; ao chegar no limite dela dentro de 15 min, bloqueia por 15 min.
+ *  Devolve quantas tentativas ainda restam para o perfil (o menor entre as chaves). */
+export async function registrarErro(db: Firestore, chaves: ChaveTentativa[]): Promise<number> {
   const agora = Date.now();
-  let restantes = MAX_ERROS;
+  let restantes = MAX_ERROS_PERFIL;
   await comTimeout(
     db.runTransaction(async (tx) => {
-      const refs = chaves.map((c) => db.collection(COLECAO_TENTATIVAS).doc(c));
+      const refs = chaves.map((c) => db.collection(COLECAO_TENTATIVAS).doc(c.id));
       const docs = await tx.getAll(...refs);
       docs.forEach((d, i) => {
         const ultimo = (d.get('ultimoErroEm') as number | undefined) ?? 0;
         const anteriores = agora - ultimo > BLOQUEIO_MS ? 0 : ((d.get('erros') as number | undefined) ?? 0);
         const erros = anteriores + 1;
-        const bloqueia = erros >= MAX_ERROS;
+        const bloqueia = erros >= chaves[i].max;
         tx.set(refs[i], {
           erros: bloqueia ? 0 : erros,
           ultimoErroEm: agora,
           bloqueadoAte: bloqueia ? agora + BLOQUEIO_MS : 0,
         });
-        restantes = Math.min(restantes, bloqueia ? 0 : MAX_ERROS - erros);
+        restantes = Math.min(restantes, bloqueia ? 0 : chaves[i].max - erros);
       });
     })
   );
@@ -91,8 +109,8 @@ export async function registrarErro(db: Firestore, chaves: string[]): Promise<nu
 }
 
 /** Acerto zera o contador do perfil. O do IP só decai com o tempo. */
-export async function limparErros(db: Firestore, chavePerfil: string): Promise<void> {
-  await comTimeout(db.collection(COLECAO_TENTATIVAS).doc(chavePerfil).delete());
+export async function limparErros(db: Firestore, perfilId: string): Promise<void> {
+  await comTimeout(db.collection(COLECAO_TENTATIVAS).doc('perfil_' + perfilId).delete());
 }
 
 export function marcaDeTempo() {

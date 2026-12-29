@@ -50,6 +50,30 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    // --- Login por perfil (Fase 0) ------------------------------------------
+    // Token novo: uid = id do perfil ('vander'...), claim `familia: true`,
+    // emitido só pelo servidor (/api/entrar) depois de conferir o PIN.
+    function familia() {
+      return signedIn() && request.auth.token.get('familia', false) == true;
+    }
+
+    // TRANSIÇÃO: sessão anônima antiga (APK antigo e web antes do passo 4).
+    // No passo 7 esta função passa a devolver false e o anônimo para de entrar.
+    function anonimoLegado() {
+      return signedIn()
+          && request.auth.token.get('firebase', {}).get('sign_in_provider', '') == 'anonymous';
+    }
+
+    // Quem pode usar as áreas da família (Listas, Pets, Afazeres...).
+    function membro() {
+      return familia() || anonimoLegado();
+    }
+
+    // Dono de verdade: só o token do próprio perfil. Anônimo nunca é dono.
+    function dono(perfilId) {
+      return familia() && request.auth.uid == perfilId;
+    }
+
     function str(value, max) {
       return value is string && value.size() <= max;
     }
@@ -74,9 +98,9 @@ service cloud.firestore {
     // --- families ------------------------------------------------------------
     // Criada uma vez pelo seed. Nunca apagada pelo app.
     match /families/{familyId} {
-      allow read: if signedIn();
-      allow create: if signedIn() && str(request.resource.data.name, 120);
-      allow update: if signedIn() && changed().hasOnly(['name', 'members', 'adminId']);
+      allow read: if membro();
+      allow create: if membro() && str(request.resource.data.name, 120);
+      allow update: if membro() && changed().hasOnly(['name', 'members', 'adminId']);
       allow delete: if false;
     }
 
@@ -84,8 +108,8 @@ service cloud.firestore {
     // O app só altera PIN e foto. `role` e `familyId` ficam fora do alcance do
     // cliente — é o que impede alguém virar admin escrevendo no próprio doc.
     match /users/{userId} {
-      allow read: if signedIn();
-      allow create: if signedIn()
+      allow read: if membro();
+      allow create: if membro()
                     && isPerson(userId)
                     && str(request.resource.data.name, 60)
                     && request.resource.data.role in ['admin', 'member'];
@@ -93,18 +117,23 @@ service cloud.firestore {
       // no documento é erro nas regras, e erro vira "permission-denied".
       // Era isso que travava o PIN do Vander e da Renata: o documento deles
       // não tem `photoUrl` (nunca subiram foto), então toda gravação era negada.
-      allow update: if signedIn()
-                    && changed().hasOnly(['pinHash', 'pinSet', 'photoUrl', 'updatedAt'])
-                    && strOrNull(request.resource.data.get('pinHash', null), 128)
-                    && request.resource.data.get('pinSet', false) is bool
-                    && strOrNull(request.resource.data.get('photoUrl', null), 500);
+      // Anônimo legado: igual a antes (o app antigo grava o PIN por aqui).
+      // Token novo: cada perfil muda só a PRÓPRIA foto; PIN só pelo servidor.
+      allow update: if (anonimoLegado()
+                        && changed().hasOnly(['pinHash', 'pinSet', 'photoUrl', 'updatedAt'])
+                        && strOrNull(request.resource.data.get('pinHash', null), 128)
+                        && request.resource.data.get('pinSet', false) is bool
+                        && strOrNull(request.resource.data.get('photoUrl', null), 500))
+                    || (dono(userId)
+                        && changed().hasOnly(['photoUrl', 'updatedAt'])
+                        && strOrNull(request.resource.data.get('photoUrl', null), 500));
       allow delete: if false;
     }
 
     // --- sharedActivities (Afazeres) -----------------------------------------
     match /sharedActivities/{activityId} {
-      allow read: if signedIn();
-      allow create: if signedIn()
+      allow read: if membro();
+      allow create: if membro()
                     && str(request.resource.data.title, 200)
                     && request.resource.data.title.size() > 0
                     && isPerson(request.resource.data.createdBy)
@@ -113,68 +142,72 @@ service cloud.firestore {
                     && request.resource.data.daysOfWeek is list
                     && strOrNull(request.resource.data.date, 10);
       // Marcar/desmarcar conclusão e editar os campos da tarefa.
-      allow update: if signedIn()
+      allow update: if membro()
                     && changed().hasOnly([
                          'title', 'description', 'assignedTo', 'frequency',
                          'daysOfWeek', 'date', 'completions'
                        ]);
-      allow delete: if signedIn();
+      allow delete: if membro();
     }
 
     // --- reminders (Lembretes pessoais) --------------------------------------
     match /reminders/{reminderId} {
-      allow read: if signedIn();
-      allow create: if signedIn()
+      // Só o dono lê e escreve os próprios lembretes. O anônimo legado
+      // continua como hoje até o passo 7.
+      allow read: if anonimoLegado()
+                  || (familia() && resource.data.userId == request.auth.uid);
+      allow create: if (anonimoLegado() || (familia() && request.resource.data.userId == request.auth.uid))
                     && isPerson(request.resource.data.userId)
                     && str(request.resource.data.subject, 300)
                     && str(request.resource.data.date, 40)
                     && request.resource.data.completed is bool;
-      allow update: if signedIn()
+      allow update: if (anonimoLegado() || (familia() && resource.data.userId == request.auth.uid))
                     && changed().hasOnly(['subject', 'date', 'completed', 'completedAt'])
                     && str(request.resource.data.subject, 300)
                     && str(request.resource.data.date, 40)
                     && request.resource.data.completed is bool;
-      allow delete: if signedIn();
+      allow delete: if anonimoLegado()
+                    || (familia() && resource.data.userId == request.auth.uid);
     }
 
     // --- personal_tasks (Minhas Tarefas) -------------------------------------
     match /personal_tasks/{taskId} {
-      allow read: if signedIn();
-      allow create: if signedIn()
+      allow read: if membro();
+      allow create: if membro()
                     && isPerson(request.resource.data.userId)
                     && str(request.resource.data.title, 300)
                     && request.resource.data.title.size() > 0
                     && request.resource.data.completed is bool;
-      allow update: if signedIn()
+      allow update: if membro()
                     && changed().hasOnly(['title', 'completed', 'completedAt'])
                     && str(request.resource.data.title, 300)
                     && request.resource.data.completed is bool;
-      allow delete: if signedIn();
+      allow delete: if membro();
     }
 
     // --- calendar_events -----------------------------------------------------
     match /calendar_events/{eventId} {
-      allow read: if signedIn();
-      allow create: if signedIn()
+      allow read: if membro();
+      allow create: if membro()
                     && isPerson(request.resource.data.userId)
                     && str(request.resource.data.title, 200)
                     && str(request.resource.data.date, 10)
                     && str(request.resource.data.description, 2000)
                     && str(request.resource.data.time, 20);
-      allow update: if signedIn()
+      allow update: if membro()
                     && changed().hasOnly(['title', 'description', 'time', 'date'])
                     && str(request.resource.data.title, 200)
                     && str(request.resource.data.description, 2000)
                     && str(request.resource.data.time, 20);
-      allow delete: if signedIn();
+      allow delete: if membro();
     }
 
     // --- pets ----------------------------------------------------------------
     // Os 5 pets vêm do seed e não são apagados pelo app; só as anotações mudam.
     match /pets/{petId} {
-      allow read: if signedIn();
-      allow create: if signedIn() && str(request.resource.data.name, 60);
-      allow update: if signedIn()
+      allow read: if membro();
+      allow create: if membro() && str(request.resource.data.name, 60);
+      allow update: if membro()
                     && changed().hasOnly(['notes', 'species', 'updatedAt'])
                     && request.resource.data.notes is list
                     && request.resource.data.notes.size() <= 500;
@@ -185,12 +218,12 @@ service cloud.firestore {
     // O documento pai guarda só o array antigo (backup da migração) e a marca
     // `migratedAt`. Os itens de verdade vivem na subcollection abaixo.
     match /shopping_lists/{listId} {
-      allow read: if signedIn();
-      allow write: if signedIn();
+      allow read: if membro();
+      allow write: if membro();
 
       match /items/{itemId} {
-        allow read: if signedIn();
-        allow create: if signedIn()
+        allow read: if membro();
+        allow create: if membro()
                       && str(request.resource.data.product, 200)
                       && request.resource.data.product.size() > 0
                       && request.resource.data.quantity is number
@@ -198,7 +231,7 @@ service cloud.firestore {
                       && str(request.resource.data.unit, 20)
                       && str(request.resource.data.category, 60)
                       && request.resource.data.collected is bool;
-        allow update: if signedIn()
+        allow update: if membro()
                       && changed().hasOnly([
                            'product', 'quantity', 'unit', 'quantityNote',
                            'category', 'aisle', 'gtin', 'brand', 'targetMarket',
@@ -206,15 +239,15 @@ service cloud.firestore {
                          ])
                       && request.resource.data.quantity is number
                       && request.resource.data.quantity > 0;
-        allow delete: if signedIn();
+        allow delete: if membro();
       }
     }
 
     // --- price_history -------------------------------------------------------
     // Preço anotado pela própria família (ver docs/scraping-research.md).
     match /price_history/{recordId} {
-      allow read: if signedIn();
-      allow create: if signedIn()
+      allow read: if membro();
+      allow create: if membro()
                     && str(request.resource.data.productKey, 200)
                     && str(request.resource.data.productName, 200)
                     && str(request.resource.data.market, 100)
@@ -225,8 +258,18 @@ service cloud.firestore {
                     && isPerson(request.resource.data.registeredBy);
       // Registro de preço é um fato datado: corrige-se apagando, não editando.
       allow update: if false;
-      allow delete: if signedIn();
+      allow delete: if membro();
     }
+
+    // --- Finanças (privadas por perfil) -------------------------------------
+    // Só o token do próprio perfil. Nem anônimo, nem outro perfil da família.
+    match /usuarios/{perfilId}/financas/{documento=**} {
+      allow read, write: if dono(perfilId);
+    }
+
+    // --- Segredos do servidor ---------------------------------------------
+    // segredos_pin e tentativas_pin não têm regra: o app não lê nem escreve.
+    // Só o Admin SDK (rotas /api na Vercel) acessa, e ele ignora as regras.
 
     // --- Tudo mais -----------------------------------------------------------
     // Sem regra = negado. Não existe mais catch-all liberado aqui embaixo, e

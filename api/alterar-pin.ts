@@ -4,6 +4,7 @@ import { bancoAdmin } from './_lib/admin';
 import { ErroApi, chaveIp, comTimeout, lerCorpo, rota, validarPerfil, validarPin } from './_lib/http';
 import {
   COLECAO_SEGREDOS,
+  chavesDeTentativa,
   conferirSegredo,
   exigirNaoBloqueado,
   gerarSegredo,
@@ -22,8 +23,7 @@ export default rota('alterar-pin', 'POST', async (req) => {
   const pinNovo = validarPin(corpo.pinNovo, 'pinNovo');
 
   const db = bancoAdmin();
-  const chavePerfil = 'perfil_' + perfilId;
-  const chaves = [chavePerfil, 'ip_' + chaveIp(req)];
+  const chaves = chavesDeTentativa(perfilId, chaveIp(req));
   await exigirNaoBloqueado(db, chaves);
 
   const refSegredo = db.collection(COLECAO_SEGREDOS).doc(perfilId);
@@ -44,6 +44,6 @@ export default rota('alterar-pin', 'POST', async (req) => {
     lote.update(db.collection('users').doc(perfilId), { pinHash: sha, updatedAt: marcaDeTempo() });
   }
   await comTimeout(lote.commit());
-  await limparErros(db, chavePerfil);
+  await limparErros(db, perfilId);
   return { ok: true };
 });

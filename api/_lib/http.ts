@@ -38,6 +38,15 @@ export function validarPerfil(valor: unknown): PerfilId {
   return valor as PerfilId;
 }
 
+/** Perfil de teste temporário (só para provar a assinatura do token).
+ *  Formato fixo e sem relação com os 6 perfis reais; nunca aparece em /api/perfis. */
+export const PADRAO_PERFIL_TESTE = /^teste-[a-z0-9]{12}$/;
+
+export function validarPerfilOuTeste(valor: unknown): { id: string; teste: boolean } {
+  if (typeof valor === 'string' && PADRAO_PERFIL_TESTE.test(valor)) return { id: valor, teste: true };
+  return { id: validarPerfil(valor), teste: false };
+}
+
 export function validarPin(valor: unknown, campo = 'pin'): string {
   if (typeof valor !== 'string' || !/^\d{4}$/.test(valor)) {
     throw new ErroApi(400, 'dados-invalidos', `O campo ${campo} precisa ter 4 dígitos.`);

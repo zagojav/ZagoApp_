@@ -15,7 +15,10 @@
     "build:web": "npx expo export --platform web",
     "serve:web": "cd dist && npx serve",
     "test:web": "npx http-server dist/",
-    "deploy": "vercel"
+    "deploy": "vercel",
+    "test": "vitest run --project unit",
+    "test:regras": "npx --yes firebase-tools@14 emulators:exec --only firestore --project demo-zagoapp \"vitest run --project regras\"",
+    "check:contraste": "node scripts/cor-erro.js --conferir"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
@@ -56,12 +59,14 @@
     "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
     "@types/node": "^22.20.8",
     "@types/react": "~19.1.0",
     "eslint": "^9.25.0",
     "eslint-config-expo": "~10.0.0",
     "gh-pages": "^6.3.0",
-    "typescript": "~5.9.2"
+    "typescript": "~5.9.2",
+    "vitest": "^3.2.7"
   },
   "private": true
 }
