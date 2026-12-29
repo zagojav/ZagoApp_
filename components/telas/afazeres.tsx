@@ -23,6 +23,8 @@ import { salvar as salvarLocal, carregar } from '@/utils/storage';
 import { notifyMissedTask } from '@/services/notifications';
 import { PERSON_ORDER, PERSON_PROFILES } from '@/constants/personProfiles';
 import { casa } from '@/constants/casaStyles';
+import { TourGuiado } from '@/components/ajuda/TourGuiado';
+import { TermoComAjuda } from '@/components/ajuda/TermoComAjuda';
 import { Casa, HEADER_MENU_SLOT, Radius, Sheet, Spacing, shadow } from '@/constants/design';
 import type { ActivityFrequency, PersonId, SharedActivity } from '@/types/database';
 
@@ -201,6 +203,7 @@ export default function AfazeresScreen() {
 
   return (
     <View style={casa.container}>
+      <TourGuiado secao="afazeres" />
       <View style={[casa.header, styles.header, { paddingTop: insets.top + 14 }]}>
         <Text style={casa.headerTitleFlex} accessibilityRole="header">Afazeres</Text>
         <TouchableOpacity style={casa.addBtn} onPress={() => setModalVisible(true)} activeOpacity={0.85} hitSlop={alvo(40)} accessibilityRole="button" accessibilityLabel="Nova tarefa">
@@ -385,7 +388,7 @@ export default function AfazeresScreen() {
               </View>
 
               <View style={casa.formGroup}>
-                <Text style={casa.formLabel}>Frequência</Text>
+                <TermoComAjuda texto="Frequência" termo="frequencia" estiloTexto={casa.formLabel} corTexto={Sheet.label} corFundo={Sheet.input} />
                 <View style={styles.optionRow}>
                   {([
                     ['once', 'Uma vez'],

@@ -15,6 +15,7 @@ import {
 import { formatarCentavos } from '@/lib/compras/dinheiro';
 import { textoDoErro, logCompras } from '@/lib/compras/erros';
 import { escolherArquivoCsv, salvarCsv } from '@/lib/compras/arquivo';
+import { TermoComAjuda } from '@/components/ajuda/TermoComAjuda';
 import { gravarImportacao, type ListaCompras, type PessoaImportacao, type ResultadoImportacao } from '@/hooks/useCompras';
 import type { ShoppingItem } from '@/types/database';
 
@@ -169,6 +170,7 @@ export function ImportarCsvModal({ visible, onClose, listaAtual, itens, pessoa, 
 
             {!leitura ? (
               <>
+                <TermoComAjuda texto="O que é CSV?" termo="csv" corTexto={Sheet.label} corFundo={Sheet.input} estiloTexto={{ fontSize: 13, fontWeight: '600' }} />
                 <Text style={styles.ajuda}>
                   Traga uma lista de uma planilha. A coluna Item é a única obrigatória. As outras são Quantidade,
                   Unidade, Categoria (corredor), Preço, Rede e Observação. Até 500 itens e 1 MB.

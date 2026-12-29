@@ -17,6 +17,7 @@ import { useReminders } from '@/hooks/useReminders';
 import { usePersonalTasks, type PersonalTask } from '@/hooks/usePersonalTasks';
 import { useAcaoComTrava, executarComAviso } from '@/hooks/useAcaoComTrava';
 import { OverdueTasksBanner } from '@/components/OverdueTasksBanner';
+import { BlocoHoje } from '@/components/hoje/BlocoHoje';
 import { AvisoErro } from '@/components/aviso-erro';
 import { makeProfileStyles } from '@/constants/profileStyles';
 import { PROFILE_THEMES } from '@/constants/profileTheme';
@@ -213,6 +214,15 @@ export function TelaPessoal({ personId }: { personId: PersonId }) {
       </View>
 
       <ScrollView style={styles.content} contentContainerStyle={styles.contentInner} showsVerticalScrollIndicator={false}>
+        <BlocoHoje
+          personId={personId}
+          lembretes={reminders}
+          carregandoLembretes={remindersLoading}
+          aoAbrirLembrete={(id) => {
+            const r = reminders.find((x) => x.id === id);
+            if (r) openNoteEditModal(r);
+          }}
+        />
         <OverdueTasksBanner personId={personId} />
         <AvisoErro
           erro={tasksError ?? activitiesError}

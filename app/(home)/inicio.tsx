@@ -4,6 +4,8 @@ import { useActiveProfile } from '@/hooks/useActiveProfile';
 import { DrawerMenuButton } from '@/components/drawer-menu-button';
 import { ProfileAvatarButton } from '@/components/profile-avatar-button';
 import { TelaPessoal } from '@/components/telas/tela-pessoal';
+import { BotaoBusca } from '@/components/busca/BotaoBusca';
+import { OrientacaoDaHome } from '@/components/ajuda/OrientacaoDaHome';
 import { Casa } from '@/constants/design';
 import { PERSON_ORDER } from '@/constants/personProfiles';
 
@@ -28,6 +30,8 @@ export default function HomeIndexScreen() {
     <>
       <DrawerMenuButton />
       <ProfileAvatarButton profileId={activeProfileId} />
+      <BotaoBusca />
+      <OrientacaoDaHome key={`orientacao-${activeProfileId}`} personId={activeProfileId} />
       {/* key: trocar de perfil remonta a tela do zero (estado de modal,
           formulário e listeners não passam de uma pessoa para outra). */}
       <TelaPessoal key={activeProfileId} personId={activeProfileId} />

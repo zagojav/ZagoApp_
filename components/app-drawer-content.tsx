@@ -50,6 +50,7 @@ export function AppDrawerContent(props: DrawerContentComponentProps) {
     { label: 'Afazeres', icon: '✅', screen: 'afazeres' },
     { label: 'Finanças', icon: '💰', screen: 'financas' },
     { label: 'Configurações', icon: '⚙️', screen: 'settings' },
+    { label: 'Ajuda', icon: '❓', screen: 'ajuda' },
   ];
 
   return (
