@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import { registrarErro } from '@/utils/erros';
 
 // Local notifications only — no push token / backend involved. Merely
 // importing expo-notifications triggers its push-token auto-registration
@@ -28,14 +29,14 @@ async function ensureReady(): Promise<typeof import('expo-notifications') | null
 
     if (!channelReady && Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync('default', {
-        name: 'default',
+        name: 'Avisos',
         importance: Notifications.AndroidImportance.DEFAULT,
       });
       channelReady = true;
     }
     return Notifications;
   } catch (e) {
-    console.error('Erro ao preparar notificações:', e);
+    registrarErro('[NOTIFICACAO]', 'preparar', e);
     return null;
   }
 }
@@ -52,6 +53,6 @@ export async function notifyMissedTask(responsibleName: string, taskTitle: strin
       trigger: null,
     });
   } catch (e) {
-    console.error('Erro ao disparar notificação:', e);
+    registrarErro('[NOTIFICACAO]', 'disparar', e);
   }
 }
