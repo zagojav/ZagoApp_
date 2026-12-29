@@ -18,6 +18,8 @@ export function DrawerMenuButton() {
       style={[styles.button, { top: insets.top + 10 }]}
       onPress={() => navigation.dispatch(DrawerActions.openDrawer())}
       activeOpacity={0.75}
+      // 36 px de botão + 4 de cada lado = 44 px de alvo de toque.
+      hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
       accessibilityRole="button"
       accessibilityLabel="Abrir menu"
     >

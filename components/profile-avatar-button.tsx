@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFamily } from '@/hooks/useFamily';
 import { ProfilePhotoUpload } from './ProfilePhotoUpload';
 import { PERSON_PROFILES } from '@/constants/personProfiles';
+import { corDaPessoa } from '@/constants/coresPessoa';
 import { shadow } from '@/constants/design';
 import type { PersonId } from '@/types/database';
 
@@ -24,8 +25,9 @@ export function ProfileAvatarButton({ profileId }: ProfileAvatarButtonProps) {
         style={[styles.button, { top: insets.top + 10, borderColor: profile.colors.accent }]}
         onPress={() => setVisible(true)}
         activeOpacity={0.75}
+        hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
         accessibilityRole="button"
-        accessibilityLabel={`Foto de ${profile.name}`}
+        accessibilityLabel={`Trocar foto de ${profile.name}`}
       >
         <Image source={member?.photoUrl ? { uri: member.photoUrl } : profile.image} style={styles.avatar} />
       </TouchableOpacity>
@@ -35,7 +37,8 @@ export function ProfileAvatarButton({ profileId }: ProfileAvatarButtonProps) {
         userId={profileId}
         currentPhotoUrl={member?.photoUrl}
         fallbackImage={profile.image}
-        profileColor={profile.colors.primary}
+        profileColor={corDaPessoa(profileId).fundo}
+        profileTextColor={corDaPessoa(profileId).texto}
         onPhotoSelected={() => {}}
         onClose={() => setVisible(false)}
       />
