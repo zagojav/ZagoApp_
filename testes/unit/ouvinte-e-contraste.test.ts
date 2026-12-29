@@ -71,6 +71,9 @@ describe('contraste', () => {
     for (const t of Object.values(CALENDAR_THEMES)) {
       const { fundo, texto } = parLegivel([t.headerBg, t.accent], [t.headerText, t.onAccent, t.ink]);
       expect(contraste(texto, fundo)).toBeGreaterThanOrEqual(MINIMO_AA);
+      for (const f of [t.page, t.surface, t.soft]) {
+        expect(contraste(legivel(f, [t.inkSoft, t.deep, t.ink]), f)).toBeGreaterThanOrEqual(MINIMO_AA);
+      }
     }
     for (const t of Object.values(PROFILE_THEMES)) {
       const cab = parLegivel([t.headerBg, t.accent], [t.headerSubtitle, t.headerTitle, t.text]);
