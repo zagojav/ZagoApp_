@@ -8,6 +8,8 @@ interface PinPadProps {
   /** Cor dos dígitos. Precisa vir do perfil: o teclado aparece sobre fundos
    *  que vão do branco ao quase preto, e uma cor fixa some em metade deles. */
   textColor?: string;
+  /** Cor da mensagem de erro. Vem do token `erro` do perfil (contraste AA). */
+  errorColor?: string;
   onComplete: (pin: string) => void;
   errorMessage?: string;
   disabled?: boolean;
@@ -19,6 +21,7 @@ export function PinPad({
   length = 4,
   accentColor = '#6f5947',
   textColor = '#2a2a2a',
+  errorColor = '#B3261E',
   onComplete,
   errorMessage,
   disabled,
@@ -56,7 +59,7 @@ export function PinPad({
           />
         ))}
       </View>
-      {errorMessage ? <Text style={styles.error}>{errorMessage}</Text> : <View style={styles.errorSpacer} />}
+      {errorMessage ? <Text style={[styles.error, { color: errorColor }]} accessibilityLiveRegion="polite" accessibilityRole="alert">{errorMessage}</Text> : <View style={styles.errorSpacer} />}
       <View style={styles.keypad}>
         {KEYS.map((key, i) => (
           <TouchableOpacity
@@ -79,7 +82,6 @@ const styles = StyleSheet.create({
   dotsRow: { flexDirection: 'row', gap: Spacing.lg, marginBottom: Spacing.md },
   dot: { width: 16, height: 16, borderRadius: 8, borderWidth: 2 },
   error: {
-    color: '#FF6B6B',
     fontSize: 13,
     fontWeight: '600',
     marginBottom: Spacing.md,

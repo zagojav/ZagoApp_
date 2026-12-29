@@ -109,14 +109,14 @@ export default function SettingsScreen() {
       {step === 'current' && (
         <>
           <Text style={[styles.stepLabel, { color: theme.onPage }]}>Digite seu PIN atual</Text>
-          <PinPad key={attempt} accentColor={theme.fill} textColor={theme.onPage} onComplete={handleCurrentPin} errorMessage={error} disabled={loading} />
+          <PinPad key={attempt} accentColor={theme.fill} textColor={theme.onPage} errorColor={theme.erro} onComplete={handleCurrentPin} errorMessage={error} disabled={loading} />
         </>
       )}
 
       {step === 'new' && (
         <>
           <Text style={[styles.stepLabel, { color: theme.onPage }]}>Digite o novo PIN</Text>
-          <PinPad key={attempt} accentColor={theme.fill} textColor={theme.onPage} onComplete={handleNewPin} errorMessage={error} />
+          <PinPad key={attempt} accentColor={theme.fill} textColor={theme.onPage} errorColor={theme.erro} onComplete={handleNewPin} errorMessage={error} />
         </>
       )}
 
@@ -128,7 +128,7 @@ export default function SettingsScreen() {
               <ActivityIndicator size="large" color={theme.fill} />
             </View>
           ) : (
-            <PinPad key={attempt} accentColor={theme.fill} textColor={theme.onPage} onComplete={handleConfirmPin} errorMessage={error} />
+            <PinPad key={attempt} accentColor={theme.fill} textColor={theme.onPage} errorColor={theme.erro} onComplete={handleConfirmPin} errorMessage={error} />
           )}
         </>
       )}

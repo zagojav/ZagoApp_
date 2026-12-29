@@ -42,6 +42,10 @@ export interface ProfileTheme {
   onPage: string;
   /** Texto secundário sobre `page`. */
   textOnPage: string;
+  /** Mensagem de erro sobre `page` (telas de PIN). Vermelho misturado com o
+   *  `onPage` do perfil até passar AA (4.5:1). Gerado e conferido por
+   *  scripts/cor-erro.js; não editar à mão. */
+  erro: string;
   line: string;
   track: string;
   fill: string;
@@ -69,6 +73,7 @@ export const PROFILE_THEMES: Record<PersonId, ProfileTheme> = {
     textMuted: '#75787C',
     onPage: '#121214',
     textOnPage: '#5E6166',
+    erro: '#BD5253',
     line: '#E7E3E3',
     track: '#F3DEDE',
     fill: '#D92121',
@@ -93,6 +98,7 @@ export const PROFILE_THEMES: Record<PersonId, ProfileTheme> = {
     textMuted: '#C0A088',
     onPage: '#F7EADA',
     textOnPage: '#D3B69B',
+    erro: '#FE827F',
     line: 'rgba(245, 222, 179, 0.14)',
     track: 'rgba(212, 165, 116, 0.22)',
     fill: '#D4A574',
@@ -117,6 +123,7 @@ export const PROFILE_THEMES: Record<PersonId, ProfileTheme> = {
     textMuted: '#A9B1E0',
     onPage: '#FFFFFF',
     textOnPage: '#C3C9F0',
+    erro: '#FF6B6B',
     line: 'rgba(255, 154, 208, 0.18)',
     track: 'rgba(255, 154, 208, 0.16)',
     fill: '#FF9AD0',
@@ -143,6 +150,7 @@ export const PROFILE_THEMES: Record<PersonId, ProfileTheme> = {
     textMuted: '#8FB3A9',
     onPage: '#EAF6F2',
     textOnPage: '#9FC7BC',
+    erro: '#FF6B6B',
     line: 'rgba(127, 212, 193, 0.16)',
     track: 'rgba(127, 212, 193, 0.14)',
     fill: '#7FD4C1',
@@ -167,6 +175,7 @@ export const PROFILE_THEMES: Record<PersonId, ProfileTheme> = {
     textMuted: '#94687B',
     onPage: '#3B1226',
     textOnPage: '#7A5566',
+    erro: '#C24F56',
     line: 'rgba(199, 26, 108, 0.14)',
     track: 'rgba(232, 62, 140, 0.16)',
     fill: '#E83E8C',
@@ -191,6 +200,7 @@ export const PROFILE_THEMES: Record<PersonId, ProfileTheme> = {
     textMuted: '#757579',
     onPage: '#17181A',
     textOnPage: '#5E5E62',
+    erro: '#BC5354',
     line: '#E5E5E8',
     track: '#E8E8EA',
     fill: '#424242',

@@ -105,7 +105,7 @@ export default function PinSetupScreen() {
         <PinPad
           key={attempt}
           accentColor={theme.fill}
-          textColor={theme.onPage}
+          textColor={theme.onPage} errorColor={theme.erro}
           onComplete={handleComplete}
           errorMessage={error}
         />
