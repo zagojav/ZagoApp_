@@ -87,6 +87,16 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys();
     }
 
+    // Campos opcionais (podem faltar ou ser null) com validação de tipo.
+    function intOpcional(dados, campo, max) {
+      return dados.get(campo, null) == null
+             || (dados[campo] is int && dados[campo] >= 0 && dados[campo] <= max);
+    }
+
+    function strOpcional(dados, campo, max) {
+      return dados.get(campo, null) == null || str(dados[campo], max);
+    }
+
     function isPerson(value) {
       return value in ['guilherme', 'amanda', 'renata', 'vander', 'emanuella', 'lucas'];
     }
@@ -217,6 +227,15 @@ service cloud.firestore {
     // --- shopping_lists ------------------------------------------------------
     // O documento pai guarda só o array antigo (backup da migração) e a marca
     // `migratedAt`. Os itens de verdade vivem na subcollection abaixo.
+    // Campos novos do item (preço em centavos inteiros, observação, rede,
+    // marca da importação por CSV). Todos opcionais, com tipo e tamanho.
+    function camposDeCompraValidos(dados) {
+      return intOpcional(dados, 'priceCents', 100000000)
+             && strOpcional(dados, 'observacao', 300)
+             && strOpcional(dados, 'targetMarket', 100)
+             && strOpcional(dados, 'importacaoId', 60);
+    }
+
     match /shopping_lists/{listId} {
       allow read: if membro();
       allow write: if membro();
@@ -230,17 +249,38 @@ service cloud.firestore {
                       && request.resource.data.quantity > 0
                       && str(request.resource.data.unit, 20)
                       && str(request.resource.data.category, 60)
-                      && request.resource.data.collected is bool;
+                      && request.resource.data.collected is bool
+                      && camposDeCompraValidos(request.resource.data);
         allow update: if membro()
                       && changed().hasOnly([
                            'product', 'quantity', 'unit', 'quantityNote',
                            'category', 'aisle', 'gtin', 'brand', 'targetMarket',
-                           'collected', 'collectedBy', 'collectedByName', 'collectedAt'
+                           'collected', 'collectedBy', 'collectedByName', 'collectedAt',
+                           'priceCents', 'observacao'
                          ])
                       && request.resource.data.quantity is number
-                      && request.resource.data.quantity > 0;
+                      && request.resource.data.quantity > 0
+                      && camposDeCompraValidos(request.resource.data);
         allow delete: if membro();
       }
+    }
+
+    // --- shopping_favorites --------------------------------------------------
+    // Favoritos e histórico de itens já comprados, para readicionar com um
+    // toque. O id do documento é o nome normalizado do produto.
+    match /shopping_favorites/{favId} {
+      allow read: if membro();
+      allow create, update: if membro()
+                            && str(request.resource.data.product, 200)
+                            && request.resource.data.product.size() > 0
+                            && request.resource.data.favorito is bool
+                            && request.resource.data.vezes is int
+                            && request.resource.data.vezes >= 0
+                            && str(request.resource.data.unit, 20)
+                            && str(request.resource.data.aisle, 60)
+                            && request.resource.data.quantity is number
+                            && request.resource.data.quantity > 0;
+      allow delete: if membro();
     }
 
     // --- price_history -------------------------------------------------------
@@ -255,6 +295,7 @@ service cloud.firestore {
                     && request.resource.data.price >= 0
                     && request.resource.data.quantity is number
                     && request.resource.data.quantity > 0
+                    && intOpcional(request.resource.data, 'priceCents', 100000000)
                     && isPerson(request.resource.data.registeredBy);
       // Registro de preço é um fato datado: corrige-se apagando, não editando.
       allow update: if false;
