@@ -3,10 +3,11 @@
   "outputDirectory": "dist",
   "installCommand": "npm install",
   "framework": null,
+  "regions": ["gru1"],
   "env": {
     "EXPO_DEBUG": "0"
   },
   "rewrites": [
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]
 }
