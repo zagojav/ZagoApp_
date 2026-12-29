@@ -113,6 +113,14 @@ export async function limparErros(db: Firestore, perfilId: string): Promise<void
   await comTimeout(db.collection(COLECAO_TENTATIVAS).doc('perfil_' + perfilId).delete());
 }
 
+/** Perfil de teste só vale com a marca `perfilDeTeste` e dentro do prazo. */
+export function exigirTesteValido(segredo: { get(campo: string): unknown }): void {
+  const expiraEm = segredo.get('expiraEm') as number | undefined;
+  if (segredo.get('perfilDeTeste') !== true || !expiraEm || expiraEm < Date.now()) {
+    throw new ErroApi(400, 'dados-invalidos', 'Perfil inválido.');
+  }
+}
+
 export function marcaDeTempo() {
   return FieldValue.serverTimestamp();
 }

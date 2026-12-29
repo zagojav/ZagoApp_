@@ -13,6 +13,7 @@ import {
   chavesDeTentativa,
   conferirSegredo,
   exigirNaoBloqueado,
+  exigirTesteValido,
   limparErros,
   registrarErro,
   type SegredoPin,
@@ -31,12 +32,7 @@ export default rota('entrar', 'POST', async (req) => {
   if (!segredoDoc.exists) {
     throw new ErroApi(409, 'pin-nao-definido', 'Este perfil ainda não tem PIN no servidor.');
   }
-  if (teste) {
-    const expiraEm = segredoDoc.get('expiraEm') as number | undefined;
-    if (segredoDoc.get('perfilDeTeste') !== true || !expiraEm || expiraEm < Date.now()) {
-      throw new ErroApi(400, 'dados-invalidos', 'Perfil inválido.');
-    }
-  }
+  if (teste) exigirTesteValido(segredoDoc);
 
   const confere = await conferirSegredo(pin, segredoDoc.data() as SegredoPin);
   if (!confere) {
