@@ -110,7 +110,7 @@ interface FinancasCtx {
   apagarTudo: () => Promise<Resultado>;
   comprasDaFatura: (contaId: string, mesFatura: MesISO) => Promise<Resultado<Transacao[]>>;
   /** Executa várias ações de configuração (onboarding) e depois gera as recorrências. */
-  gerarRecorrenciasAgora: () => Promise<Resultado<number>>;
+  gerarRecorrenciasAgora: (lista?: Recorrencia[]) => Promise<Resultado<number>>;
 }
 
 const Contexto = createContext<FinancasCtx | null>(null);
@@ -689,7 +689,7 @@ function Interno({ perfil, children }: { perfil: PersonId; children: ReactNode }
   );
 
   const gerarRecorrenciasAgora = useCallback<FinancasCtx['gerarRecorrenciasAgora']>(
-    () => executar('gerar-agora', () => repo.gerarRecorrencias(perfil, recorrencias, contas, hoje, conhecidosRef.current)),
+    (lista) => executar('gerar-agora', () => repo.gerarRecorrencias(perfil, lista ?? recorrencias, contas, hoje, conhecidosRef.current)),
     [perfil, recorrencias, contas, hoje]
   );
 
