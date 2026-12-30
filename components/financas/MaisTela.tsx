@@ -500,7 +500,7 @@ function DadosView() {
           montarJSON({ contas: f.contas, categorias: f.categorias, transacoes: r.valor, orcamentos: f.orcamentos, metas: f.metas, dividas: f.dividas, recorrencias: f.recorrencias, configuracao: f.config }),
           'application/json'
         );
-      mostrarAviso({ texto: `${r.valor.length} lançamentos exportados` });
+      mostrarAviso({ texto: r.valor.length === 1 ? '1 lançamento exportado' : `${r.valor.length} lançamentos exportados` });
     } catch (e) {
       mostrarAviso({ texto: e instanceof Error ? e.message : 'Não foi possível exportar.', tom: 'erro' });
     }

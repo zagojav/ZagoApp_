@@ -138,7 +138,7 @@ export function LancamentosTela() {
 
       <View
         accessible
-        accessibilityLabel={`Totais do filtro: entrou ${formatarBRL(totais.entrou)}, saiu ${formatarBRL(totais.saiu)}, saldo ${formatarBRL(totais.saldo)}, ${totais.quantidade} lançamentos`}
+        accessibilityLabel={`Totais do filtro: entrou ${formatarBRL(totais.entrou)}, saiu ${formatarBRL(totais.saiu)}, saldo ${formatarBRL(totais.saldo)}, ${totais.quantidade} ${totais.quantidade === 1 ? 'lançamento' : 'lançamentos'}`}
         style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.md, backgroundColor: tema.cardSunken, borderRadius: Radius.md, paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm }}
       >
         <Valor centavos={totais.entrou} tipo="receita" v="pequeno" estilo={{ fontWeight: '800' }} />

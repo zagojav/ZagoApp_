@@ -131,8 +131,8 @@ export function ImportarCsvModal({ visible, onClose, listaAtual, itens, pessoa, 
         setProgresso({ feito, total })
       );
       const partes = [`${resultado.criados} ${resultado.criados === 1 ? 'item adicionado' : 'itens adicionados'}`];
-      if (resultado.somados.length) partes.push(`${resultado.somados.length} somados`);
-      if (plano.ignorados) partes.push(`${plano.ignorados} ignorados`);
+      if (resultado.somados.length) partes.push(`${resultado.somados.length} ${resultado.somados.length === 1 ? 'somado' : 'somados'}`);
+      if (plano.ignorados) partes.push(`${plano.ignorados} ${plano.ignorados === 1 ? 'ignorado' : 'ignorados'}`);
       if (plano.comErro) partes.push(`${plano.comErro} com erro`);
       const resumo = partes.join(', ');
       setProgresso(null);
