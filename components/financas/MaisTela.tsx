@@ -5,6 +5,8 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Radius, Spacing, TAP_TARGET } from '@/constants/design';
 import { useFinancas } from '@/context/FinancasContext';
 import { faturaDaCompra } from '@/lib/financas/fatura';
+import { formatarErroFin } from '@/lib/financas/erros';
+import { DiagnosticoTela } from './DiagnosticoTela';
 import { formatarDiaMes } from '@/lib/financas/datas';
 import { montarJSON, transacoesParaCSV } from '@/lib/financas/exportar';
 import { seloDeVencimento } from '@/lib/financas/vencimento';
@@ -15,7 +17,7 @@ import { showConfirm } from '@/utils/alert';
 import { Ajuda, Botao, Campo, CampoMoeda, Cartao, Chip, EstadoVazio, Folha, Interruptor, Selo, Skeleton, Texto, Valor } from './ui';
 import { useUi } from './uiContexto';
 
-type Sub = 'menu' | 'contas' | 'categorias' | 'pagar' | 'repeticoes' | 'dados' | 'preferencias';
+type Sub = 'menu' | 'contas' | 'categorias' | 'pagar' | 'repeticoes' | 'dados' | 'preferencias' | 'diagnostico';
 
 const ITENS: { id: Exclude<Sub, 'menu'>; icone: string; titulo: string; texto: string }[] = [
   { id: 'contas', icone: '💳', titulo: 'Contas e cartões', texto: 'Saldos, faturas, fechamento e vencimento' },
@@ -24,6 +26,7 @@ const ITENS: { id: Exclude<Sub, 'menu'>; icone: string; titulo: string; texto: s
   { id: 'repeticoes', icone: '🔁', titulo: 'Repetições', texto: 'Lançamentos que se repetem todo mês' },
   { id: 'dados', icone: '📤', titulo: 'Meus dados', texto: 'Exportar (JSON e planilha) ou apagar tudo' },
   { id: 'preferencias', icone: '⚙️', titulo: 'Preferências', texto: 'Privacidade e configuração inicial' },
+  { id: 'diagnostico', icone: '🩺', titulo: 'Diagnóstico', texto: 'Testar cada leitura e gravação, uma por uma' },
 ];
 
 const ROTULO_CONTA: Record<TipoConta, string> = { corrente: 'Conta corrente', dinheiro: 'Dinheiro', poupanca: 'Poupança', cartao: 'Cartão de crédito' };
@@ -65,6 +68,7 @@ export function MaisTela() {
       {sub === 'repeticoes' ? <RepeticoesView /> : null}
       {sub === 'dados' ? <DadosView /> : null}
       {sub === 'preferencias' ? <PreferenciasView /> : null}
+      {sub === 'diagnostico' ? <DiagnosticoTela /> : null}
     </ScrollView>
   );
 }
@@ -132,7 +136,7 @@ function ContasView() {
     if (r.ok) {
       toqueDeSucesso();
       setForm(null);
-    } else mostrarAviso({ texto: `${r.erro.mensagem} (${r.erro.codigo})`, tom: 'erro' });
+    } else mostrarAviso({ texto: formatarErroFin(r.erro), tom: 'erro' });
   }
 
   const linha = (c: Conta) => {
@@ -223,7 +227,7 @@ function ContasView() {
                   const atual = contas.find((c) => c.id === form.id);
                   const r = await f.arquivarConta(form.id!, !atual?.arquivada);
                   if (r.ok) setForm(null);
-                  else mostrarAviso({ texto: `${r.erro.mensagem} (${r.erro.codigo})`, tom: 'erro' });
+                  else mostrarAviso({ texto: formatarErroFin(r.erro), tom: 'erro' });
                 }}
               />
             ) : null}
@@ -261,7 +265,7 @@ function CategoriasView() {
     if (!form.nome.trim()) return mostrarAviso({ texto: 'Dê um nome para a categoria.', tom: 'erro' });
     const r = await f.salvarCategoria({ ...form, grupo: form.tipo === 'receita' ? 'renda' : form.grupo === 'renda' ? 'desejo' : form.grupo });
     if (r.ok) setForm(null);
-    else mostrarAviso({ texto: `${r.erro.mensagem} (${r.erro.codigo})`, tom: 'erro' });
+    else mostrarAviso({ texto: formatarErroFin(r.erro), tom: 'erro' });
   }
 
   const abrir = (c?: Categoria) => setForm(c ? { id: c.id, nome: c.nome, icone: c.icone, tipo: c.tipo, grupo: c.grupo } : { nome: '', icone: '📦', tipo: 'despesa', grupo: 'desejo' });
@@ -339,7 +343,7 @@ function CategoriasView() {
                   const atual = categorias.find((c) => c.id === form.id);
                   const r = await f.arquivarCategoria(form.id!, !atual?.arquivada);
                   if (r.ok) setForm(null);
-                  else mostrarAviso({ texto: `${r.erro.mensagem} (${r.erro.codigo})`, tom: 'erro' });
+                  else mostrarAviso({ texto: formatarErroFin(r.erro), tom: 'erro' });
                 }}
               />
             ) : null}
@@ -376,11 +380,11 @@ function PagarView() {
           rotulo: 'Desfazer',
           onPress: async () => {
             const d = await f.editar(tx, { pago: false }, 'esta');
-            if (!d.ok) mostrarAviso({ texto: `${d.erro.mensagem} (${d.erro.codigo})`, tom: 'erro' });
+            if (!d.ok) mostrarAviso({ texto: formatarErroFin(d.erro), tom: 'erro' });
           },
         },
       });
-    } else mostrarAviso({ texto: `${r.erro.mensagem} (${r.erro.codigo})`, tom: 'erro' });
+    } else mostrarAviso({ texto: formatarErroFin(r.erro), tom: 'erro' });
   }
 
   return (
@@ -453,14 +457,14 @@ function RepeticoesView() {
             <Valor centavos={r.valorCentavos} tipo={r.tipo} v="corpo" estilo={{ fontWeight: '700' }} />
           </View>
           <View style={{ flexDirection: 'row', gap: Spacing.sm }}>
-            <Botao titulo={r.ativa ? 'Pausar' : 'Retomar'} tipo="secundario" onPress={async () => { const x = await f.alternarRecorrencia(r); if (!x.ok) mostrarAviso({ texto: `${x.erro.mensagem} (${x.erro.codigo})`, tom: 'erro' }); }} estilo={{ flex: 1 }} />
+            <Botao titulo={r.ativa ? 'Pausar' : 'Retomar'} tipo="secundario" onPress={async () => { const x = await f.alternarRecorrencia(r); if (!x.ok) mostrarAviso({ texto: formatarErroFin(x.erro), tom: 'erro' }); }} estilo={{ flex: 1 }} />
             <Botao
               titulo="Excluir"
               tipo="perigo"
               onPress={() =>
                 showConfirm({ title: 'Excluir repetição?', message: 'Os lançamentos já criados continuam. Só deixa de criar os próximos.', confirmText: 'Excluir', destructive: true }, async () => {
                   const x = await f.excluirRecorrencia(r.id);
-                  if (!x.ok) mostrarAviso({ texto: `${x.erro.mensagem} (${x.erro.codigo})`, tom: 'erro' });
+                  if (!x.ok) mostrarAviso({ texto: formatarErroFin(x.erro), tom: 'erro' });
                 })
               }
               estilo={{ flex: 1 }}
@@ -486,7 +490,7 @@ function DadosView() {
     const r = await f.exportarTudo();
     if (!r.ok) {
       setOcupado(null);
-      return mostrarAviso({ texto: `${r.erro.mensagem} (${r.erro.codigo})`, tom: 'erro' });
+      return mostrarAviso({ texto: formatarErroFin(r.erro), tom: 'erro' });
     }
     try {
       if (formato === 'csv') await entregarArquivo('financas.csv', transacoesParaCSV(r.valor, f.categorias, f.contas), 'text/csv');
@@ -508,7 +512,7 @@ function DadosView() {
     const r = await f.apagarTudo();
     setOcupado(null);
     setApagando(0);
-    mostrarAviso(r.ok ? { texto: 'Suas finanças foram apagadas.' } : { texto: `${r.erro.mensagem} (${r.erro.codigo})`, tom: 'erro' });
+    mostrarAviso(r.ok ? { texto: 'Suas finanças foram apagadas.' } : { texto: formatarErroFin(r.erro), tom: 'erro' });
   }
 
   return (
@@ -564,7 +568,7 @@ function PreferenciasView() {
           valor={f.config.ocultarSempre}
           onChange={async (v) => {
             const r = await f.salvarConfig({ ocultarSempre: v });
-            if (!r.ok) mostrarAviso({ texto: `${r.erro.mensagem} (${r.erro.codigo})`, tom: 'erro' });
+            if (!r.ok) mostrarAviso({ texto: formatarErroFin(r.erro), tom: 'erro' });
           }}
         />
       </Cartao>

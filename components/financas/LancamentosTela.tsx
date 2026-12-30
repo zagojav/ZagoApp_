@@ -6,6 +6,7 @@ import { Radius, Spacing, TAP_TARGET } from '@/constants/design';
 import { useFinancas } from '@/context/FinancasContext';
 import { rotuloDoDia } from '@/lib/financas/datas';
 import { formatarBRL } from '@/lib/financas/dinheiro';
+import { formatarErroFin } from '@/lib/financas/erros';
 import { agruparPorDia, FILTROS_VAZIOS, haFiltros, totaisDoExtrato, type FiltrosExtrato, type ItemExtrato } from '@/lib/financas/extrato';
 import type { Categoria, Conta, Transacao } from '@/lib/financas/tipos';
 import { Ajuda, Botao, Cartao, Chip, EstadoVazio, Folha, Segmentado, Selo, SkeletonLista, Texto, Valor } from './ui';
@@ -155,7 +156,7 @@ export function LancamentosTela() {
   const vazio = extrato.carregando ? (
     <SkeletonLista />
   ) : extrato.erro ? (
-    <EstadoVazio emoji="📡" titulo="Não deu para carregar" texto={`${extrato.erro.mensagem} (${extrato.erro.codigo})`} acao={{ rotulo: 'Tentar de novo', onPress: f.recarregarExtrato }} />
+    <EstadoVazio emoji="📡" titulo="Não deu para carregar" texto={formatarErroFin(extrato.erro)} acao={{ rotulo: 'Tentar de novo', onPress: f.recarregarExtrato }} />
   ) : haFiltros(filtros) ? (
     <EstadoVazio emoji="🔎" titulo="Nada encontrado" texto="Nenhum lançamento combina com a busca e os filtros." acao={{ rotulo: 'Limpar filtros', onPress: limpar }} />
   ) : (

@@ -17,14 +17,13 @@ import { UiProvider } from '@/components/financas/UiProvider';
 import { useUi } from '@/components/financas/uiContexto';
 import { HEADER_MENU_SLOT, Spacing, TAP_TARGET, shadow } from '@/constants/design';
 import { FinancasProvider, useFinancas } from '@/context/FinancasContext';
+import { formatarErroFin } from '@/lib/financas/erros';
 import { useSessao } from '@/context/SessaoContext';
 import { toqueLeve } from '@/services/financas/haptico';
 
 type Aba = 'resumo' | 'lancamentos' | 'planejar' | 'metas' | 'mais';
 
 export default function FinancasScreen() {
-  // Mudar a chave recria o provedor: religa os listeners depois de uma falha.
-  const [tentativa, setTentativa] = useState(0);
   // O menu lateral mantém as telas montadas; fora de foco, desliga os listeners (e esconde os valores).
   const focada = useIsFocused();
   const { perfilDaSessao, carregando } = useSessao();
@@ -38,18 +37,18 @@ export default function FinancasScreen() {
   if (!perfilDaSessao) return <Redirect href="/(auth)/profile-select" />;
   if (!focada) return null;
   return (
-    <FinancasProvider key={tentativa}>
+    <FinancasProvider>
       <UiProvider>
-        <Conteudo aoTentarDeNovo={() => setTentativa((t) => t + 1)} />
+        <Conteudo />
       </UiProvider>
       <DrawerMenuButton />
     </FinancasProvider>
   );
 }
 
-function Conteudo({ aoTentarDeNovo }: { aoTentarDeNovo: () => void }) {
+function Conteudo() {
   const f = useFinancas();
-  const { tema, tk, carregando, config, categorias, contas, erro } = f;
+  const { tema, tk, carregando, config, categorias, contas, erro, tentarNovamente } = f;
   const { abrirLancar, abrirOnboarding } = useUi();
   const insets = useSafeAreaInsets();
   const [aba, setAba] = useState<Aba>('resumo');
@@ -102,12 +101,12 @@ function Conteudo({ aoTentarDeNovo }: { aoTentarDeNovo: () => void }) {
         <View style={{ paddingHorizontal: Spacing.lg, paddingBottom: Spacing.sm }}>
           <Cartao estilo={{ backgroundColor: tk.despesaSuave, borderColor: tk.despesa, gap: 4 }}>
             <Texto v="subtitulo" cor="despesa">
-              ⚠ Problema para carregar
+              ⚠ Não deu para carregar: {erro.etapaRotulo}
             </Texto>
             <Texto v="corpo" cor="despesa">
-              {erro.mensagem} (código {erro.codigo})
+              {formatarErroFin(erro)}
             </Texto>
-            <Botao titulo="Tentar de novo" onPress={aoTentarDeNovo} tipo="secundario" />
+            <Botao titulo="Tentar de novo" onPress={tentarNovamente} tipo="secundario" />
           </Cartao>
         </View>
       ) : null}

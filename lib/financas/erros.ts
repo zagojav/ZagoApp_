@@ -9,6 +9,8 @@ export interface ErroFin {
   mensagem: string;
   /** Vale tentar de novo? */
   podeTentarDeNovo: boolean;
+  /** Código real do Firebase por trás do F0x (ex: 'failed-precondition'), quando houver. */
+  firebaseCodigo?: string;
 }
 
 const POR_CODIGO: Record<string, Omit<ErroFin, 'codigo'> & { codigo: string }> = {
@@ -27,11 +29,23 @@ export function traduzirErro(e: unknown): ErroFin {
   const bruto = (e as { code?: unknown } | null)?.code;
   const codigo = typeof bruto === 'string' ? bruto.replace(/^firestore\//, '') : '';
   const achado = POR_CODIGO[codigo];
-  if (achado) return achado;
+  if (achado) return { ...achado, firebaseCodigo: codigo || undefined };
   if (e instanceof Error && /Valor|parcela|data|categoria|conta/i.test(e.message) && !codigo) {
-    return { tipo: 'invalido', codigo: 'F08', mensagem: e.message, podeTentarDeNovo: false };
+    return { tipo: 'invalido', codigo: 'F08', mensagem: e.message, podeTentarDeNovo: false, firebaseCodigo: codigo || undefined };
   }
-  return { tipo: 'desconhecido', codigo: 'F99', mensagem: 'Algo deu errado ao salvar. Tente de novo.', podeTentarDeNovo: true };
+  return {
+    tipo: 'desconhecido',
+    codigo: 'F99',
+    mensagem: 'Algo deu errado ao salvar. Tente de novo.',
+    podeTentarDeNovo: true,
+    firebaseCodigo: codigo || undefined,
+  };
+}
+
+/** Mensagem pronta para tela/toast: "mensagem (F06 · failed-precondition)". */
+export function formatarErroFin(erro: ErroFin): string {
+  const sufixo = erro.firebaseCodigo ? `${erro.codigo} · ${erro.firebaseCodigo}` : erro.codigo;
+  return `${erro.mensagem} (${sufixo})`;
 }
 
 /** O que vai para o console: etapa e código, nunca valor, descrição ou nome. */

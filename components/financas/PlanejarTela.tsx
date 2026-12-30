@@ -7,6 +7,7 @@ import { useFinancas } from '@/context/FinancasContext';
 import { simularDividas, sugerirOrcamentos, type ResultadoDividas } from '@/lib/financas/calculos';
 import { mesAnterior, mesDe } from '@/lib/financas/datas';
 import { formatarBRL, percentual } from '@/lib/financas/dinheiro';
+import { formatarErroFin } from '@/lib/financas/erros';
 import { METODOS, exemploDoMetodo } from '@/lib/financas/metodos';
 import type { Divida, MetodoPlanejamento } from '@/lib/financas/tipos';
 import { Ajuda, Botao, BarraProgresso, Campo, CampoMoeda, Cartao, EstadoVazio, Folha, Selo, Texto, Valor } from './ui';
@@ -46,7 +47,7 @@ export function PlanejarTela() {
     setOcupado('renda');
     const r = await f.salvarConfig({ rendaMensalCentavos: renda > 0 ? renda : null });
     setOcupado(null);
-    mostrarAviso(r.ok ? { texto: 'Renda salva' } : { texto: `${r.erro.mensagem} (${r.erro.codigo})`, tom: 'erro' });
+    mostrarAviso(r.ok ? { texto: 'Renda salva' } : { texto: formatarErroFin(r.erro), tom: 'erro' });
   }
 
   async function usarMetodo(m: MetodoPlanejamento) {
@@ -59,14 +60,14 @@ export function PlanejarTela() {
     const a = Object.keys(novos).length ? await f.salvarOrcamentos(novos) : ({ ok: true } as const);
     const b = a.ok ? await f.salvarConfig({ metodo: m, rendaMensalCentavos: renda, paguePrimeiroPct: pct }) : a;
     setOcupado(null);
-    mostrarAviso(b.ok ? { texto: 'Método aplicado. Seus limites por categoria foram atualizados.' } : { texto: `${b.erro.mensagem} (${b.erro.codigo})`, tom: 'erro' });
+    mostrarAviso(b.ok ? { texto: 'Método aplicado. Seus limites por categoria foram atualizados.' } : { texto: formatarErroFin(b.erro), tom: 'erro' });
   }
 
   async function salvarLimite() {
     if (!editandoOrc) return;
     const r = limiteEdit > 0 ? await f.salvarOrcamentos({ [editandoOrc]: limiteEdit }) : await f.removerOrcamento(editandoOrc);
     if (r.ok) setEditandoOrc(null);
-    else mostrarAviso({ texto: `${r.erro.mensagem} (${r.erro.codigo})`, tom: 'erro' });
+    else mostrarAviso({ texto: formatarErroFin(r.erro), tom: 'erro' });
   }
 
   // Simulador de dívidas
@@ -85,7 +86,7 @@ export function PlanejarTela() {
     }
     const r = await f.salvarDivida({ id: divida.id, nome: divida.nome, saldoCentavos: divida.saldoCentavos, taxaMensalPct: taxa, minimoCentavos: divida.minimoCentavos ?? 0 });
     if (r.ok) setDivida(null);
-    else mostrarAviso({ texto: `${r.erro.mensagem} (${r.erro.codigo})`, tom: 'erro' });
+    else mostrarAviso({ texto: formatarErroFin(r.erro), tom: 'erro' });
   }
 
   const textoResultado = (r: ResultadoDividas) =>
@@ -277,7 +278,7 @@ export function PlanejarTela() {
             onPress={async () => {
               const r = await f.excluirDivida(divida.id!);
               if (r.ok) setDivida(null);
-              else mostrarAviso({ texto: `${r.erro.mensagem} (${r.erro.codigo})`, tom: 'erro' });
+              else mostrarAviso({ texto: formatarErroFin(r.erro), tom: 'erro' });
             }}
           />
         ) : null}

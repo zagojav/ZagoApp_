@@ -6,7 +6,7 @@
 // `increment`. Assim o resumo nunca fica diferente do extrato, nem se o app
 // fechar no meio ou se dois aparelhos gravarem ao mesmo tempo.
 import {
-  collection, doc, documentId, getDocs, increment, limit, onSnapshot, orderBy, query, runTransaction, startAfter, where, writeBatch,
+  collection, doc, documentId, getDoc, getDocs, increment, limit, onSnapshot, orderBy, query, runTransaction, startAfter, where, writeBatch,
   type DocumentData, type DocumentReference, type QueryConstraint, type QueryDocumentSnapshot, type Unsubscribe,
 } from 'firebase/firestore';
 import { db } from '@/services/firebase';
@@ -210,6 +210,22 @@ export function ouvirColecao(
 
 export const restricaoResumos = (): QueryConstraint[] => [orderBy(documentId(), 'desc'), limit(36)];
 export const restricaoPendentes = (): QueryConstraint[] => [where('pago', '==', false), orderBy('data', 'asc'), limit(300)];
+
+/** Mesma leitura de `ouvirColecao`, mas uma vez só (para o botão "Tentar de novo" de um único cartão). */
+export async function lerColecaoUmaVez(
+  perfil: PersonId,
+  nome: NomeColecao,
+  restricoes: QueryConstraint[] = []
+): Promise<{ id: string; dados: DocumentData }[]> {
+  const snap = await comTempo(getDocs(query(colecaoDe(perfil, nome), ...restricoes)));
+  return snap.docs.map((d) => ({ id: d.id, dados: d.data() }));
+}
+
+/** Mesma leitura de `ouvirConfig`, mas uma vez só. */
+export async function lerConfigUmaVez(perfil: PersonId): Promise<DocumentData | undefined> {
+  const snap = await comTempo(getDoc(docConfig(perfil)));
+  return snap.exists() ? snap.data() : undefined;
+}
 
 export function ouvirConfig(perfil: PersonId, aoMudar: (dados: DocumentData | undefined) => void, aoFalhar: (e: unknown) => void): Unsubscribe {
   return onSnapshot(docConfig(perfil), (snap) => aoMudar(snap.exists() ? snap.data() : undefined), aoFalhar);
