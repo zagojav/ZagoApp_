@@ -1,8 +1,13 @@
 import { initializeApp, getApps, getApp, type FirebaseApp } from 'firebase/app';
-import { initializeAuth, getAuth, type Auth, type Persistence } from 'firebase/auth';
-import { getFirestore, type Firestore } from 'firebase/firestore';
+import { connectAuthEmulator, initializeAuth, getAuth, type Auth, type Persistence } from 'firebase/auth';
+import { connectFirestoreEmulator, getFirestore, type Firestore } from 'firebase/firestore';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { firebaseConfig } from './firebaseConfig';
+
+// Fase 1 da missão de QA (testes E2E contra o emulador): só liga com a
+// variável explícita, nunca em produção. O projectId continua o mesmo do
+// .env.local — o emulador roda isolado na máquina, não encosta em dado real.
+const USAR_EMULADOR = process.env.EXPO_PUBLIC_USE_FIREBASE_EMULATOR === '1';
 
 // getReactNativePersistence exists at runtime — Metro correctly resolves the
 // SDK's "react-native"-conditioned build — but isn't declared in either
@@ -29,3 +34,17 @@ try {
 export const auth: Auth = authInstance;
 
 export const db: Firestore = getFirestore(app);
+
+if (USAR_EMULADOR) {
+  // Fast Refresh reavalia este módulo; conectar de novo no mesmo app dá erro.
+  try {
+    connectFirestoreEmulator(db, '127.0.0.1', 8080);
+  } catch {
+    // já conectado
+  }
+  try {
+    connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  } catch {
+    // já conectado
+  }
+}

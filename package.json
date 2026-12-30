@@ -20,7 +20,9 @@
     "test:ui": "vitest run --project ui",
     "test:regras": "npx --yes firebase-tools@14 emulators:exec --only firestore --project demo-zagoapp \"vitest run --project regras\"",
     "check:contraste": "node scripts/cor-erro.js --conferir",
-    "check:indices": "node scripts/verificar-indices.cjs"
+    "check:indices": "node scripts/verificar-indices.cjs",
+    "e2e:build": "EXPO_PUBLIC_USE_FIREBASE_EMULATOR=1 EXPO_PUBLIC_FIREBASE_PROJECT_ID=demo-zagoapp-e2e npx expo export --platform web --output-dir dist-e2e --clear",
+    "test:e2e": "npm run e2e:build && npx playwright test"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
@@ -67,10 +69,12 @@
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^5.0.2",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^22.20.8",
     "@types/react": "~19.1.0",
     "eslint": "^9.25.0",
     "eslint-config-expo": "~10.0.0",
+    "tsx": "^4.23.18",
     "typescript": "~5.9.2",
     "vitest": "^3.2.7"
   },

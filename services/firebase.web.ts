@@ -1,5 +1,6 @@
 import { initializeApp, getApps, getApp, type FirebaseApp } from 'firebase/app';
 import {
+  connectAuthEmulator,
   initializeAuth,
   getAuth,
   indexedDBLocalPersistence,
@@ -7,8 +8,13 @@ import {
   inMemoryPersistence,
   type Auth,
 } from 'firebase/auth';
-import { getFirestore, type Firestore } from 'firebase/firestore';
+import { connectFirestoreEmulator, getFirestore, type Firestore } from 'firebase/firestore';
 import { firebaseConfig } from './firebaseConfig';
+
+// Fase 1 da missão de QA (testes E2E contra o emulador): só liga com a
+// variável explícita, nunca em produção. O projectId também precisa bater
+// com o do emulador (ver testes/e2e/e2e:build no package.json).
+const USAR_EMULADOR = process.env.EXPO_PUBLIC_USE_FIREBASE_EMULATOR === '1';
 
 export const app: FirebaseApp = getApps().length ? getApp() : initializeApp(firebaseConfig);
 
@@ -32,6 +38,20 @@ try {
 export const auth: Auth = authInstance;
 
 export const db: Firestore = getFirestore(app);
+
+if (USAR_EMULADOR) {
+  // Fast Refresh reavalia este módulo; conectar de novo no mesmo app dá erro.
+  try {
+    connectFirestoreEmulator(db, '127.0.0.1', 8080);
+  } catch {
+    // já conectado
+  }
+  try {
+    connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  } catch {
+    // já conectado
+  }
+}
 
 // --- App Check (opcional, desligado até existir uma chave) -------------------
 //

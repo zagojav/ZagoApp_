@@ -45,3 +45,11 @@ app-example
 
 # log do emulador do Firestore
 firestore-debug.log
+
+# testes E2E (Playwright)
+dist-e2e/
+testes/e2e/relatorio/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
