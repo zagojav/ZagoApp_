@@ -36,7 +36,7 @@
       "lang": "pt-BR"
     },
     "plugins": [
-      "expo-router",
+      ["expo-router", { "asyncRoutes": { "web": true } }],
       [
         "expo-splash-screen",
         {
