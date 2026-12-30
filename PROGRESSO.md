@@ -38,14 +38,49 @@ Gates depois de cada commit: tsc 0, lint 0, unit (303/303 agora), ui
 (14/14), regras no emulador (55/55), check:indices ok. Deploy confirmado via
 GitHub (`state: success`) nos dois commits.
 
+## Feito no ciclo 2
+5. **Aporte de meta vira lançamento** (`780e936`): com conta escolhida, cria
+   a despesa (já paga) junto, no mesmo lote da meta; removendo o aporte,
+   desfaz o lançamento também. Aportes antigos (sem conta) continuam como
+   antes. Testes novos em `lib/financas/lancamento.test.ts` e
+   `testes/regras/repositorio.test.ts` (3 casos: com conta, remoção, sem
+   conta). unit 306/306, regras 58/58.
+6. **CSV com preço entra no histórico de preços** (`c723b97`): item
+   importado com preço E rede grava também em `price_history` (mesmo lote),
+   no formato que `menorPrecoPorRede` já lê. Sem rede ou sem preço, não
+   entra. Desfazer a importação apaga os preços também.
+   `testes/regras/compras-importacao.test.ts` novo (4 casos). regras 62/62.
+
+## Feito nos ciclos 3-5
+7. **Cloudinary `f_auto,q_auto`** (`0d45b5d`, checklist #2): as 3 telas que
+   mostram foto de perfil (avatar, menu lateral, preview do upload) agora
+   pedem a imagem com `f_auto,q_auto` (formato/qualidade automáticos). Só
+   muda como a foto já salva é pedida de volta — não mexe no preset de
+   upload (continua pendente a configuração do preset Unsigned, seção
+   "Esperando o Zago"). `lib/fotoUrl.ts` puro e testado.
+8. **Notificação local no Android por data** (`350dba5`): lembrete com data
+   entendível agenda um aviso às 9h de Brasília daquele dia, que dispara
+   mesmo com o app fechado (Android só — iOS continua com aviso dentro do
+   app, decisão já tomada antes). `lib/lembretes/notificacao.ts` puro e
+   testado; `hooks/useReminders.ts` reconcilia o agendado a cada mudança
+   (cancela o que foi concluído/apagado/mudou, agenda o que falta).
+   **Não dá pra testar notificação local num emulador/CI** — só num
+   Android real, depois do próximo APK (ver seção "Esperando o Zago").
+
+Deploys confirmados por commit (`gh api repos/zagojav/ZagoApp_/commits/
+<sha>/status`): `780e936`, `c723b97`, `0d45b5d` success. `350dba5` ainda
+não conferido na próxima retomada.
+
+## Investigado e NÃO feito (precisa do Zago)
+- **Documento solto em `users`** (`X58qZSefVq3YjHgzTlWi`, só campo "_"):
+  não dá pra ler/apagar daqui — exige credencial de admin do Firebase
+  (login do `firebase-tools` ou chave de serviço), que não existe neste
+  ambiente, e `.env` está bloqueado por hook de segurança (correto, não
+  tentei contornar). É coisa de 10 segundos no Firebase Console
+  (Firestore Database > `users` > abrir o documento > excluir). Vai pro
+  RELATORIO_QA.md como item só do Zago.
+
 ## Próximo (ordem planejada, ainda não feito)
-- Aporte de meta virar lançamento em Finanças.
-- CSV importado com preço (Compras) entrar no histórico de preços.
-- Notificação local no Android por data (lembretes).
-- Cloudinary: `f_auto,q_auto` nas imagens de exibição (checklist #2) — só
-  parâmetro de URL na entrega, não mexe no preset de upload.
-- Documento solto em `users` (`X58qZSefVq3YjHgzTlWi`, só campo "_"):
-  investigar com Admin SDK antes de decidir apagar.
 - Checklist #15 (lazy loading na web) e #22 (lib de gráfico só em Finanças).
 - Checklist #30 (Vercel Speed Insights) — único item que precisa de uma
   dependência nova (`@vercel/speed-insights`, grátis); vou avisar antes.
