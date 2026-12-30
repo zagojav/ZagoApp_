@@ -80,10 +80,23 @@ não conferido na próxima retomada.
   (Firestore Database > `users` > abrir o documento > excluir). Vai pro
   RELATORIO_QA.md como item só do Zago.
 
+## Feito nos ciclos 6-7
+9. **Checklist #15 e #22** (`92f4d0f`): `asyncRoutes.web: true` no plugin do
+   expo-router — bundle geral caiu de 3,9 MB pra 989 KB; Finanças (com
+   react-native-svg) ganhou pedaço próprio de 280 KB, cada rota só baixa o
+   que usa. Validado: export web ok, servido local e aberto no Chrome
+   (/financas, /listas), console limpo, redireciona certo.
+10. **Checklist #30, Speed Insights** (`17d38ea`): dependência nova
+    `@vercel/speed-insights` (2.1.1, grátis) — só entra no bundle web
+    (import dinâmico atrás de `Platform.OS==='web'`). Validado local: pede
+    o script certo (`/_vercel/speed-insights/script.js`, 404 fora da
+    Vercel é esperado), sem quebrar nada.
+
+Todos os itens do checklist dos 31 pontos que dependiam só de código estão
+fechados agora (2, 15, 22, 30). Restam só os que exigem o Zago (13 não se
+aplica, 29 não se aplica).
+
 ## Próximo (ordem planejada, ainda não feito)
-- Checklist #15 (lazy loading na web) e #22 (lib de gráfico só em Finanças).
-- Checklist #30 (Vercel Speed Insights) — único item que precisa de uma
-  dependência nova (`@vercel/speed-insights`, grátis); vou avisar antes.
 - Editar/excluir só com internet: não entra como fix rápido. Precisa de
   outbox/fila offline pra não arriscar a atomicidade do lote
   lançamento+resumo+conta. Vai ficar registrado como pendente de
