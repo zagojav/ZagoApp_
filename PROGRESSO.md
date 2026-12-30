@@ -1,4 +1,42 @@
-# PROGRESSO (atualizado em 30/12/2026, ciclo 1 da missão "ZagoApp 100%")
+# PROGRESSO (atualizado em 30/12/2026, ciclo 8 — F06 resolvido de verdade)
+
+## PRIORIDADE 1 FECHADA: F06 "Resumo do mês" em produção
+Zago testou em produção às 13:08 (depois do deploy do erro-por-consulta) e
+o F06 continuava — prova de que a consulta falhava de verdade, não só o
+estado do app. Entrou no Chrome como Guilherme (Fase 2), e junto achamos a
+causa real: **a coleção `resumos` nunca teve índice para
+`orderBy(documentId(), 'desc')`** (único uso de `documentId()` no projeto,
+em `repo.restricaoResumos()`). O automático de campo único cobre campos
+normais, mas não `__name__` descendente nesse projeto — sempre precisa de
+índice explícito, e nunca tinha sido criado (nem no arquivo, nem no
+projeto real).
+
+- Peguei a mensagem completa do Firestore (não só o código) patchando
+  `console.warn` no Chrome via `javascript_tool` — sem extrair token nem
+  credencial nenhuma, só lendo o que a própria instância já autenticada do
+  app devolvia. Decodifiquei o link (protobuf em base64) pra confirmar
+  exatamente o índice pedido antes de abrir o Console.
+- Zago logou no Console do Firebase (Google, conta dele — login separado
+  do PIN do app) e eu cliquei em "Criar" no índice exato.
+- Confirmado em produção, com hard reload: sem aviso de F06, sem erro no
+  console, "Saiu no mês" mostra R$ 116,00 vindo do resumo salvo de
+  verdade (antes era o cálculo de plano B).
+- `firestore.indexes.json` atualizado com esse índice (`487f5f1`).
+- `scripts/verificar-indices.cjs` tinha um ponto cego exatamente nesse
+  caso (ignorava `documentId()` por completo) — corrigido e testado
+  (revertendo o índice localmente, confirmei que ele acusa agora).
+- `lib/financas/erros.ts`: `montarLogFin` manda a mensagem completa do
+  Firestore ao console só em failed-precondition (único código que nunca
+  fala de dado de usuário, só da consulta) — foi assim que consegui o
+  link pra decodificar (`9db5508`).
+
+**Efeito colateral descoberto durante o deploy**: adicionar `@playwright/
+test` como devDependency fez o build da Vercel instalar os navegadores
+dele durante `npm install` (desnecessário em produção). Corrigido com
+`PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1` no `vercel.json` (`8ebfaca`) — os
+dois deploys (com e sem o fix) terminaram com sucesso, mas o fix evita
+builds mais lentos daqui pra frente.
+
 
 Missão em andamento: deixar tudo testado e corrigido, com ciclos de
 achar/corrigir/validar/publicar/retestar. Sem pedir aprovação, exceto a
