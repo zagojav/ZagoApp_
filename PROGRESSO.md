@@ -1,4 +1,115 @@
-# PROGRESSO (atualizado em 30/12/2026, ciclo 8 — F06 resolvido de verdade)
+# PROGRESSO (atualizado em 30/12/2026, ciclo 9 — ALERTA: dado real sumiu)
+
+## PARADO: transações de dezembro do Guilherme sumiram em produção
+Depois de confirmar o F06 corrigido (Resumo mostrando R$ 116,00 de verdade),
+seguindo pra expansão dos testes, `usuarios/guilherme/financas/dados/transacoes`
+está **vazia** (zero documentos) e `resumos/2026-12` está **zerado**
+(`entrou: 0`, `saiu: 0`, todas as categorias em 0), com `atualizadoEm` bem
+recente (dentro da janela desta sessão de teste).
+
+- Não achei nenhum commit meu que mexa em `transacoes` ou no cálculo do
+  resumo nesse meio tempo (só `0fbce39`/`7efd769`, regra de `markets` e
+  `priceItems` — nada de Finanças).
+- Não cheguei a testar editar/excluir/"apagar tudo" ainda (estava na lista
+  de pendente, não feito).
+- Não dá pra ver corpo de requisição no canal Listen do Firestore (gRPC-web
+  binário) pra confirmar qual escrita exata zerou isso — não existe log de
+  auditoria no plano Spark.
+- Resumo recém-reescrito batendo com zero transações sugere que ou (a) uma
+  exclusão real aconteceu (minha ou sua) e o resumo só recalculou certo pro
+  novo estado vazio, ou (b) o R$ 116 que vimos era de um lançamento de teste
+  que foi desfeito/apagado depois.
+
+**Resolvido com o Zago**: não foi perda de dado real. O R$116 de mercado era
+um lançamento de teste dele mesmo, que ele já tinha apagado e recriado antes
+dessa sessão — não achei a causa exata da escrita que zerou o resumo (sem
+log de auditoria no Spark pra confirmar), mas o próprio Zago confirmou que
+é esperado.
+
+**Regra daqui pra frente em produção** (perfil real do Guilherme):
+- só criar/editar/apagar lançamentos marcados "TESTE QA", só os que eu
+  mesmo criei nesta sessão;
+- nunca "apagar tudo" nem exclusão em massa no perfil real;
+- no fim do ciclo, limpar só o que tem a marca "TESTE QA";
+- editar/excluir/"apagar tudo" como fluxo testado de verdade (incluindo
+  casos de erro) só no emulador (Fase 1), nunca em produção.
+
+Seguindo com a expansão dos testes agora.
+
+## Finanças testado de ponta a ponta em produção (ciclo 9)
+Tudo com lançamentos "TESTE QA", limpos ao final (menos conta/categoria de
+teste, que o app só arquiva/esconde, não apaga — ver pendências):
+
+- **Lançar**: despesa, receita, transferência. Parcelar (3x, centavo
+  sobrando na última parcela, correto). Repetir todo mês (cria a regra em
+  Repetições, testado excluir). Editar parcela (só esta/esta e próximas/
+  todas) e excluir (mesmas 3 opções) — tudo certo.
+- **Extrato**: busca por texto, filtros (tipo/situação/categoria/conta),
+  Planilha, Resumo (gráfico 6 meses, Entrou/Saiu/A pagar).
+- **Planejar**: os 4 métodos (50/30/20, envelopes, pague-se primeiro, base
+  zero) calculam certo em cima da renda real (R$ 1.900). Simulador de
+  dívidas (bola de neve/avalanche) com 2 dívidas de teste: ordena certo
+  (menor valor = maior juros aqui, então bateu igual nos dois métodos).
+- **Metas**: criar, aportar com conta (vira lançamento de verdade, "Guardado
+  para X"), remover aporte (desfaz o lançamento e o valor guardado junto),
+  excluir meta.
+- **Contas a pagar**: criar com data futura, "Marcar como pago", editar,
+  excluir.
+- **Contas e cartões**: criar conta nova, transferência real entre 2 contas
+  (saldo migra certo nas duas), excluir a transferência reverte as duas.
+  Só existe "Arquivar conta", não "Excluir conta" — por design (guarda
+  histórico).
+- **Categorias**: criar; só existe "Esconder", não excluir — mesmo design.
+- **Diagnóstico**: rodei, 100% OK (todas as leituras e gravações de teste).
+- **Meus dados**: baixar CSV e baixar JSON funcionam. NÃO toquei em
+  "Apagar tudo" (regra da missão).
+
+**Achado cosmético**: toast de exportar CSV diz "1 lançamentos exportados"
+(deveria ser singular). Baixa prioridade, registrar no RELATORIO_QA.md.
+
+**Achado de UX, não é bug de dado**: depois de operações feitas a partir da
+aba Metas (aportar/remover aporte), a aba Lançamentos às vezes não atualiza
+em tempo real sem um reload da página — o dado no Firestore está sempre
+certo (confirmado toda vez com reload), só o listener local não propaga.
+Vale investigar depois, não é urgente.
+
+**Limpeza concluída**: como o app não tem exclusão de conta/categoria na UI
+(só arquivar/esconder), apaguei os 3 documentos de teste direto no Firebase
+Console (conta "TESTE QA conta", categoria "TESTE QA categoria" e o mercado
+"TESTE QA mercado" de Listas) depois de conferir cada um pelo conteúdo
+antes de excluir. Confirmado só os documentos de teste, nada real tocado.
+
+Também testei Listas (Farmácia: criar/excluir item; Mercado: criar/usar
+"mercado atual" nos Preços — confirma que o bug de loading infinito de
+`markets`/`priceItems` corrigido neste ciclo funciona de ponta a ponta em
+produção, sem erro no console).
+
+## Afazeres: achado e corrigido (ciclo 9)
+Criar tarefa com frequência "Uma vez" sem preencher Data sempre falhava com
+alerta "Data inválida" — mas o campo "Data" não tinha "*" (só "Título *"
+tinha), então parecia opcional e não era. Reproduzido em produção. Causa:
+`components/telas/afazeres.tsx` linha 164 exige data pra frequência `once`,
+mas o rótulo (linha 414) não indicava isso. Corrigido: label agora é
+"Data *" quando a frequência é "Uma vez" (`8d819a5`). unit 317/317, sem
+mudar a regra de negócio (data continua obrigatória pra "Uma vez", só o
+rótulo agora avisa antes de tentar salvar). Deploy em andamento.
+
+## Outras telas conferidas sem erro (ciclo 9)
+- Listas > Farmácia: criar/excluir item, sem erro no console.
+- Listas > Mercado > Preços: modal "Qual mercado você está agora?" abre
+  normal (confirma o fix de `markets`/`priceItems` funcionando em
+  produção, sem loading infinito).
+- Pets: carrega os 5 pets da família sem erro (não mexi, dado real).
+- Configurações > Trocar PIN: tela abre certo; não digitei o PIN real do
+  Zago (não é dado de teste, é segurança da conta dele).
+
+Deploy confirmado (`8d819a5`, status success) e retestado em produção:
+"Data *" aparece certo, modal fechado sem criar nada (limpo).
+
+Sair/Trocar perfil não testados nesta sessão (exigiriam novo PIN seu, e
+combinamos pedir isso só uma vez). RELATORIO_QA.md escrito na raiz do
+projeto com tudo testado, bugs achados/corrigidos e pendências.
+
 
 ## PRIORIDADE 1 FECHADA: F06 "Resumo do mês" em produção
 Zago testou em produção às 13:08 (depois do deploy do erro-por-consulta) e

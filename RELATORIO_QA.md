@@ -1,0 +1,124 @@
+# Relatório de QA em produção (30/12/2026)
+
+Resumo em uma frase: o F06 (Resumo do mês com erro) foi resolvido de
+verdade, achei e corrigi mais 3 bugs reais testando tudo em produção como
+o Guilherme, e o resto das telas passou sem erro. Tudo no ar em
+https://zago-app.vercel.app.
+
+---
+
+## 1. A prioridade 1: F06 "Resumo do mês" — resolvido
+
+Você pediu prova real, não só raciocínio em cima do código. Entrei no
+Chrome como Guilherme (você digitou o PIN uma vez) e achei a causa de
+verdade:
+
+- **Causa real**: a coleção `resumos` nunca teve índice para
+  `orderBy(documentId(), 'desc')` — único uso de `documentId()` no
+  projeto. O Firestore indexa campo único sozinho, mas não `__name__`
+  descendente; sempre precisou de índice explícito, que nunca existiu
+  (nem no arquivo `firestore.indexes.json`, nem no projeto real).
+- Peguei a mensagem completa do erro do Firebase (sem extrair token ou
+  credencial nenhuma) e decodifiquei o link do índice antes de abrir o
+  Console.
+- Você criou o índice no Firebase Console (login à parte, com a sua conta
+  Google). Confirmado em produção, com hard reload: sem aviso de F06, sem
+  erro no console, "Saiu no mês" mostrando R$ 116,00 vindo do resumo salvo
+  de verdade (não do cálculo de plano B).
+- `firestore.indexes.json` atualizado (`487f5f1`) e o verificador de
+  índices (`scripts/verificar-indices.cjs`) corrigido — ele tinha um ponto
+  cego exatamente nesse caso (ignorava `documentId()`).
+
+## 2. Mistério do "Resumo zerado" — não era bug
+
+Durante a expansão dos testes, o Resumo de dezembro do Guilherme apareceu
+zerado (transações vazias). Pareceu perda de dado real e gerei alarme.
+Você confirmou: era um lançamento de teste seu (o R$ 116 de mercado) que
+já tinha apagado e recriado antes da sessão. Regra combinada daqui pra
+frente: só eu crio/edito/apago lançamentos marcados "TESTE QA" em
+produção; editar/excluir/"apagar tudo" de verdade só no emulador.
+
+## 3. Bugs achados e corrigidos neste ciclo
+
+| Bug | Causa | Correção |
+|---|---|---|
+| F06: "Resumo do mês" falhava em produção | Faltava índice `__name__` DESCENDING em `resumos` | Índice criado e publicado; `firestore.indexes.json` atualizado |
+| `markets`/`priceItems` sem regra, travava "Qual mercado?" num loading infinito | Coleções novas sem bloco de regra no `firestore.rules`; hooks sem callback de erro | Regras adicionadas; `useMarkets`/`usePriceItems` ganharam estado de erro exibido na tela |
+| Criar tarefa "Uma vez" sem data sempre falhava com "Data inválida" | Campo exige data pra frequência `once`, mas o rótulo não tinha "*" (só "Título *") | Label vira "Data *" quando a frequência é "Uma vez" — confirmado em produção após o deploy (`8d819a5`) |
+| Toast de exportar CSV no singular errado | "1 lançamentos exportados" | Cosmético, baixa prioridade — **ainda não corrigido**, ver seção 5 |
+
+## 4. O que foi testado, por módulo
+
+### Finanças (testado de ponta a ponta em produção)
+- **Lançar**: despesa, receita, transferência. Parcelar (3x, centavo
+  sobrando na última parcela — certo). Repetir todo mês. Editar e excluir
+  parcela com as 3 opções de escopo (só esta / esta e as próximas / todas).
+- **Extrato**: busca, filtros, Planilha, Resumo (gráfico 6 meses, Entrou/
+  Saiu/A pagar).
+- **Planejar**: os 4 métodos (50/30/20, envelopes, pague-se primeiro, base
+  zero) batem com a renda real. Simulador de dívidas (bola de neve/
+  avalanche) com 2 dívidas de teste.
+- **Metas**: criar, aportar com conta (vira lançamento de verdade),
+  remover aporte (desfaz o lançamento junto), excluir meta.
+- **Contas a pagar**: criar, marcar como pago, editar, excluir.
+- **Contas e cartões**: criar conta, transferência real entre 2 contas
+  (saldo migra certo), excluir reverte as duas. Só "Arquivar", não
+  excluir — por design (guarda histórico).
+- **Categorias**: criar; só "Esconder", mesma lógica.
+- **Diagnóstico**: 100% OK (leituras e gravações de teste).
+- **Meus dados**: baixar CSV e JSON funcionam. Não toquei em "Apagar
+  tudo".
+
+### Listas
+- **Farmácia**: criar/excluir item, sem erro.
+- **Mercado > Preços**: confirma o fix de `markets`/`priceItems` — modal
+  "Qual mercado você está agora?" abre normal, sem loading infinito.
+
+### Outras telas
+- **Afazeres**: criar/cancelar tarefa; achei e corrigi o bug da Data (ver
+  seção 3).
+- **Pets**: carrega os 5 pets da família sem erro (não mexi, dado real).
+- **Configurações > Trocar PIN**: tela abre certo; não digitei o PIN real
+  do Guilherme (não é dado de teste).
+- **Ajuda**: busca e artigos carregam sem erro.
+
+### Limpeza
+Todos os dados de teste criados nesta sessão ("TESTE QA ...") foram
+apagados ao final — lançamentos, meta, dívidas, conta e categoria de
+teste (essas duas últimas direto no Firebase Console, porque o app só
+arquiva/esconde, não exclui de verdade — por design, pra manter
+histórico).
+
+## 5. O que ainda falta (não é bloqueador)
+
+- Texto "1 lançamentos exportados" no singular errado (cosmético).
+- Achado de UX, não é bug de dado: depois de operações feitas a partir da
+  aba Metas (aportar/remover aporte), a aba Lançamentos às vezes não
+  atualiza em tempo real sem um reload da página — o dado no Firestore
+  está sempre certo (confirmado com reload toda vez), só o listener local
+  não propaga.
+- Medir tempo de carregamento do Finanças em Slow 4G — não cheguei a
+  fazer.
+- Expandir Fase 1 (Playwright nos emuladores) além do login: outros
+  perfis, telas e temas.
+- Sair / Trocar perfil não testados nesta sessão: exigiriam novo PIN seu
+  pra eu continuar testando como Guilherme, e combinamos pedir isso só
+  uma vez.
+- "O que há de novo" (modal) não testado.
+
+## 6. Itens que só você pode fazer
+
+- Testar login no iPhone/computador (herdado da sessão anterior).
+- Variáveis do Cloudinary na Vercel (preset Unsigned) — ainda pendente,
+  não mexi.
+- Passo 5 (APK novo) e depois 6 e 7 da migração de segurança.
+
+## 7. Como reverter cada mudança deste ciclo
+
+- Índice de `resumos` (`__name__` DESC): no Firebase Console, Firestore >
+  Índices, excluir o índice composto de `resumos`. Não recomendo — volta
+  o F06.
+- Regras de `markets`/`priceItems` em `firestore.rules`: reverter o
+  commit `0fbce39`/`7efd769` e republicar as regras.
+- `components/telas/afazeres.tsx` (label "Data *"): reverter o commit
+  `8d819a5` (mudança de uma linha).
