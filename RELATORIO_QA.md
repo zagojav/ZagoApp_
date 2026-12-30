@@ -45,7 +45,7 @@ produção; editar/excluir/"apagar tudo" de verdade só no emulador.
 | F06: "Resumo do mês" falhava em produção | Faltava índice `__name__` DESCENDING em `resumos` | Índice criado e publicado; `firestore.indexes.json` atualizado |
 | `markets`/`priceItems` sem regra, travava "Qual mercado?" num loading infinito | Coleções novas sem bloco de regra no `firestore.rules`; hooks sem callback de erro | Regras adicionadas; `useMarkets`/`usePriceItems` ganharam estado de erro exibido na tela |
 | Criar tarefa "Uma vez" sem data sempre falhava com "Data inválida" | Campo exige data pra frequência `once`, mas o rótulo não tinha "*" (só "Título *") | Label vira "Data *" quando a frequência é "Uma vez" — confirmado em produção após o deploy (`8d819a5`) |
-| Toast de exportar CSV no singular errado | "1 lançamentos exportados" | Cosmético, baixa prioridade — **ainda não corrigido**, ver seção 5 |
+| Textos no singular errado em contagens (4 pontos) | "1 lançamentos exportados" (Finanças > Meus dados), "X somados"/"X ignorados" sempre no plural (importar CSV de Compras), rótulo de acessibilidade "X lançamentos" sempre no plural (Lançamentos, leitor de tela) | Cada um agora checa `=== 1` e usa a forma singular. Confirmado em produção: criei 1 lançamento de teste e exportei — mostrou "1 lançamento exportado" |
 
 ## 4. O que foi testado, por módulo
 
@@ -89,16 +89,53 @@ teste (essas duas últimas direto no Firebase Console, porque o app só
 arquiva/esconde, não exclui de verdade — por design, pra manter
 histórico).
 
-## 5. O que ainda falta (não é bloqueador)
+## 5. Medição de carregamento sob Slow 4G
 
-- Texto "1 lançamentos exportados" no singular errado (cosmético).
+Pedido seu, feito com Playwright (Chromium à parte, sem mexer na sua
+sessão) com throttling de rede real via DevTools Protocol: RTT 150 ms,
+download 1,6 Mbps, upload 750 Kbps — o "Slow 4G" padrão do Lighthouse/
+Chrome DevTools. Medido duas vezes (antes e depois do deploy de hoje,
+números bateram).
+
+**Importante sobre o método:** medi sem estar logado (não guardo nem uso
+seu PIN/token fora da hora combinada), então o número cobre o carregamento
+do bundle (JS/CSS/fontes) de cada rota — que é o custo que domina sob rede
+lenta — e não inclui o tempo de buscar seus dados reais no Firestore
+depois. Na prática, pra quem já está logado, o tempo de dado some no meio
+dessa mesma janela (o app busca os dados assim que o bundle carrega), mas
+não tenho como provar o número exato sem reusar sua sessão.
+
+| Tela | Tempo até `load` completo | Passou de 3s? |
+|---|---|---|
+| Home (`/inicio`) | ~4,9 s (4,86–5,07 s nas duas medições) | Sim |
+| Finanças (`/financas`) | ~4,7 s (4,74–4,75 s nas duas medições) | Sim |
+
+**O que passou de 3 segundos, recurso por recurso** (mesmos 3 arquivos nas
+duas telas — são compartilhados por todo o app, carregados uma vez por
+sessão):
+
+| Arquivo | Tamanho | Tempo sob Slow 4G |
+|---|---|---|
+| `__common-*.js` (bundle compartilhado) | ~318 KB | ~4,3–4,4 s |
+| `entry-*.js` (bootstrap do Expo Router) | ~266 KB | ~4,1–4,2 s |
+| `_layout-*.js` (layout raiz) | ~185 KB | ~3,2–3,4 s |
+
+O chunk específico de cada rota **não** passa de 3 s sozinho: `inicio.js`
+(27 KB) carrega em ~0,8 s, `financas.js` (84 KB, com `react-native-svg`)
+em ~1,9 s. O gargalo real são os **~770 KB de JS compartilhado** que toda
+tela carrega antes de desenhar qualquer coisa — isso é o que faz tanto
+Home quanto Finanças passarem de 3 s, não o código de cada tela em si.
+Não mexi em nada disso ainda (é council de performance, não bug); fica
+registrado pra decidir se vale a pena investir em reduzir esse bundle
+compartilhado (lazy-load de bibliotecas pesadas, por exemplo).
+
+## 6. O que ainda falta (não é bloqueador)
+
 - Achado de UX, não é bug de dado: depois de operações feitas a partir da
   aba Metas (aportar/remover aporte), a aba Lançamentos às vezes não
   atualiza em tempo real sem um reload da página — o dado no Firestore
   está sempre certo (confirmado com reload toda vez), só o listener local
   não propaga.
-- Medir tempo de carregamento do Finanças em Slow 4G — não cheguei a
-  fazer.
 - Expandir Fase 1 (Playwright nos emuladores) além do login: outros
   perfis, telas e temas.
 - Sair / Trocar perfil não testados nesta sessão: exigiriam novo PIN seu
@@ -106,14 +143,14 @@ histórico).
   uma vez.
 - "O que há de novo" (modal) não testado.
 
-## 6. Itens que só você pode fazer
+## 7. Itens que só você pode fazer
 
 - Testar login no iPhone/computador (herdado da sessão anterior).
 - Variáveis do Cloudinary na Vercel (preset Unsigned) — ainda pendente,
   não mexi.
 - Passo 5 (APK novo) e depois 6 e 7 da migração de segurança.
 
-## 7. Como reverter cada mudança deste ciclo
+## 8. Como reverter cada mudança deste ciclo
 
 - Índice de `resumos` (`__name__` DESC): no Firebase Console, Firestore >
   Índices, excluir o índice composto de `resumos`. Não recomendo — volta
@@ -122,3 +159,5 @@ histórico).
   commit `0fbce39`/`7efd769` e republicar as regras.
 - `components/telas/afazeres.tsx` (label "Data *"): reverter o commit
   `8d819a5` (mudança de uma linha).
+- Textos de singular/plural (`MaisTela.tsx`, `ImportarCsvModal.tsx`,
+  `LancamentosTela.tsx`): reverter o commit `2fe2729`.

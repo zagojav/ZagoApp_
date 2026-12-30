@@ -110,6 +110,21 @@ Sair/Trocar perfil não testados nesta sessão (exigiriam novo PIN seu, e
 combinamos pedir isso só uma vez). RELATORIO_QA.md escrito na raiz do
 projeto com tudo testado, bugs achados/corrigidos e pendências.
 
+## Ciclo 10: textos no singular corrigidos + Slow 4G medido
+- Achei mais 3 lugares com o mesmo bug do "1 lançamentos exportados"
+  (contagem sempre no plural): "X somados"/"X ignorados" na importação de
+  CSV de Compras, e o rótulo de acessibilidade (leitor de tela) dos totais
+  em Lançamentos. Corrigidos (`2fe2729`), unit 317/317, deploy confirmado
+  e retestado em produção (criei 1 lançamento de teste, exportei, apareceu
+  "1 lançamento exportado", apaguei o teste depois).
+- Medi Home e Finanças sob Slow 4G (RTT 150ms, 1,6 Mbps) com Playwright
+  (Chromium à parte, sem usar sua sessão): Home ~4,9s, Finanças ~4,7s,
+  ambas passam de 3s. O gargalo são 3 arquivos JS compartilhados por todo
+  o app (~770 KB: `__common`, `entry`, `_layout`), não o código de cada
+  tela — `inicio.js` e `financas.js` sozinhos carregam rápido (<2s).
+  Detalhes e tabela completa no RELATORIO_QA.md seção 5. Não mexi no
+  bundle ainda (é item de performance pra decidir, não bug).
+
 
 ## PRIORIDADE 1 FECHADA: F06 "Resumo do mês" em produção
 Zago testou em produção às 13:08 (depois do deploy do erro-por-consulta) e
