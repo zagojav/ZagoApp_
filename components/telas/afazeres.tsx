@@ -411,7 +411,7 @@ export default function AfazeresScreen() {
 
               {formFrequency === 'once' && (
                 <View style={casa.formGroup}>
-                  <Text style={casa.formLabel}>Data</Text>
+                  <Text style={casa.formLabel}>Data *</Text>
                   <TextInput style={casa.formInput} placeholder="DD/MM/AAAA" value={formDate} onChangeText={setFormDate} placeholderTextColor={Sheet.placeholder} accessibilityLabel="Data da tarefa" maxLength={10} />
                 </View>
               )}
