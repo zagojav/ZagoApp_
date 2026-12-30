@@ -3,6 +3,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDocs,
   increment,
   limit,
   onSnapshot,
@@ -292,6 +293,26 @@ export async function gravarImportacao(
           createdAt: serverTimestamp(),
         });
         naoConfirmados.push(op.id);
+        // Preço com rede conhecida: entra no histórico de preços, como se tivesse
+        // sido anotado à mão (ver anotarPreco). Sem rede, não dá pra comparar "mais
+        // barata", então não anota.
+        if (op.item.priceCents != null && op.item.priceCents > 0 && op.item.rede) {
+          const totalCentavos = Math.round(op.item.priceCents * op.item.quantity);
+          lote.set(doc(collection(db, 'price_history')), {
+            familyId: FAMILY_ID,
+            productKey: normalizarTexto(op.item.product),
+            productName: op.item.product,
+            market: op.item.rede,
+            price: totalCentavos / 100,
+            priceCents: totalCentavos,
+            quantity: op.item.quantity,
+            unit: op.item.unit,
+            registeredBy: pessoa.id,
+            registeredByName: pessoa.nome,
+            importacaoId,
+            registeredAt: serverTimestamp(),
+          });
+        }
       } else {
         lote.update(ref, { quantity: op.quantidadeNova });
       }
@@ -308,13 +329,24 @@ export async function gravarImportacao(
   return { importacaoId, criados: idsCriados.length, somados, idsCriados };
 }
 
-/** Remove o que a importação criou e devolve a quantidade dos itens que ela tinha somado. */
+/** Remove o que a importação criou (itens e preços anotados) e devolve a quantidade dos itens que ela tinha somado. */
 export async function desfazerImportacao(listId: string, r: ResultadoImportacao): Promise<void> {
   // Remoções primeiro, em lotes. Se alguém já apagou um item, apagar de novo não dá erro.
   for (let i = 0; i < r.idsCriados.length; i += TAMANHO_LOTE) {
     const lote = writeBatch(db);
     for (const id of r.idsCriados.slice(i, i + TAMANHO_LOTE)) lote.delete(doc(db, 'shopping_lists', listId, 'items', id));
     await withTimeout(lote.commit(), TEMPO_GRAVACAO_MS);
+  }
+  // Preços anotados por esta importação (só existem para itens com rede).
+  try {
+    const precos = await withTimeout(getDocs(query(collection(db, 'price_history'), where('importacaoId', '==', r.importacaoId))), TEMPO_GRAVACAO_MS);
+    for (let i = 0; i < precos.docs.length; i += TAMANHO_LOTE) {
+      const lote = writeBatch(db);
+      for (const d of precos.docs.slice(i, i + TAMANHO_LOTE)) lote.delete(d.ref);
+      await withTimeout(lote.commit(), TEMPO_GRAVACAO_MS);
+    }
+  } catch (e) {
+    logCompras('desfazer precos', e);
   }
   // Quantidades somadas voltam ao valor anterior, uma a uma: se o item sumiu
   // nesse meio tempo, só essa devolução falha e as outras seguem.
