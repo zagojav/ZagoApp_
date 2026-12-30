@@ -24,7 +24,7 @@ vi.mock('@/services/firebase', async () => {
 });
 
 import * as repo from '@/services/financas/repositorio';
-import { montarLancamentos, lancamentoDaRecorrencia, escolherDoGrupo } from '@/lib/financas/lancamento';
+import { montarLancamentos, lancamentoDaRecorrencia, lancamentoDoAporte, escolherDoGrupo } from '@/lib/financas/lancamento';
 import { normalizarResumo } from '@/lib/financas/normalizar';
 import { categoriasIniciais } from '@/lib/financas/categoriasPadrao';
 import type { Conta, Recorrencia, Transacao } from '@/lib/financas/tipos';
@@ -200,6 +200,49 @@ describe('extrato paginado por cursor', () => {
     await repo.criarLancamentos(P, [montar(100, '2026-12-01')[0], montar(200, '2026-12-02', { categoriaId: 'lazer' })[0]], conhecidos);
     const p = await repo.buscarPagina(P, '2026-12', { campo: 'categoriaId', valor: 'lazer' }, null);
     expect(p.itens.map((t) => t.valorCentavos)).toEqual([200]);
+  });
+});
+
+describe('aporte de meta', () => {
+  it('com conta, cria o lançamento junto: resumo e saldo mudam, e a meta guarda o valor', async () => {
+    await repo.gravarDocumento(P, 'metas', 'm', { nome: 'Viagem', tipo: 'viagem', alvoCentavos: 100000, prazo: null, criadaEm: hoje, baseSemanalCentavos: null, guardadoCentavos: 0, aportes: [] });
+    const { transacao, aporte } = lancamentoDoAporte({ metaNome: 'Viagem', valorCentavos: 5000, contaId: 'carteira', data: hoje }, { novoId, agora: 1 });
+
+    await repo.aportarComLancamento(P, 'm', aporte, transacao, conhecidos);
+
+    const meta = await getDoc(repo.docDe(P, 'metas', 'm'));
+    expect(meta.data()?.guardadoCentavos).toBe(5000);
+    expect(meta.data()?.aportes).toEqual([aporte]);
+    expect(await lerResumo(hoje.slice(0, 7))).toMatchObject({ saiu: 5000 });
+    expect(await lerNumero('contas', 'carteira', 'saldoCentavos')).toBe(-5000);
+    expect((await getDoc(repo.docDe(P, 'transacoes', transacao.id))).exists()).toBe(true);
+  });
+
+  it('removendo o aporte, desfaz o lançamento: resumo, saldo e o guardado voltam a zero', async () => {
+    await repo.gravarDocumento(P, 'metas', 'm', { nome: 'Viagem', tipo: 'viagem', alvoCentavos: 100000, prazo: null, criadaEm: hoje, baseSemanalCentavos: null, guardadoCentavos: 0, aportes: [] });
+    const { transacao, aporte } = lancamentoDoAporte({ metaNome: 'Viagem', valorCentavos: 5000, contaId: 'carteira', data: hoje }, { novoId, agora: 1 });
+    await repo.aportarComLancamento(P, 'm', aporte, transacao, conhecidos);
+
+    await repo.removerAporte(P, 'm', aporte.id, conhecidos);
+
+    const meta = await getDoc(repo.docDe(P, 'metas', 'm'));
+    expect(meta.data()?.guardadoCentavos).toBe(0);
+    expect(meta.data()?.aportes).toEqual([]);
+    expect(await lerResumo(hoje.slice(0, 7))).toMatchObject({ saiu: 0 });
+    expect(await lerNumero('contas', 'carteira', 'saldoCentavos')).toBe(0);
+    expect((await getDoc(repo.docDe(P, 'transacoes', transacao.id))).exists()).toBe(false);
+  });
+
+  it('sem conta (metas antigas sem lançamento), só muda o guardado da meta', async () => {
+    await repo.gravarDocumento(P, 'metas', 'm', { nome: 'Livre', tipo: 'livre', alvoCentavos: 100000, prazo: null, criadaEm: hoje, baseSemanalCentavos: null, guardadoCentavos: 0, aportes: [] });
+    const { aporte } = lancamentoDoAporte({ metaNome: 'Livre', valorCentavos: 1000, contaId: null, data: hoje }, { novoId, agora: 1 });
+
+    await repo.aportarComLancamento(P, 'm', aporte, null, conhecidos);
+
+    expect(await lerResumo(hoje.slice(0, 7))).toMatchObject({ saiu: 0 });
+    await repo.removerAporte(P, 'm', aporte.id, conhecidos);
+    const meta = await getDoc(repo.docDe(P, 'metas', 'm'));
+    expect(meta.data()?.guardadoCentavos).toBe(0);
   });
 });
 

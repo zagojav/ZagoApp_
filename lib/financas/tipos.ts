@@ -70,6 +70,14 @@ export interface Aporte {
   valorCentavos: number;
   /** Semana do desafio de 52 semanas, quando for o caso. */
   semana?: number;
+  /**
+   * Conta de onde o dinheiro saiu. Quando presente, `id` deste aporte é o
+   * mesmo id do lançamento (despesa) criado junto, em `usuarios/<perfil>/
+   * financas/dados/transacoes` — é assim que ele aparece no extrato e no
+   * "Saiu" do mês. Aportes antigos (antes desta mudança) não têm `contaId`
+   * nem lançamento: só mudaram o "guardado" da meta.
+   */
+  contaId?: string | null;
 }
 
 export type TipoMeta = 'reserva' | 'viagem' | 'carro' | 'livre' | 'desafio52';

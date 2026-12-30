@@ -6,7 +6,7 @@
 // `increment`. Assim o resumo nunca fica diferente do extrato, nem se o app
 // fechar no meio ou se dois aparelhos gravarem ao mesmo tempo.
 import {
-  collection, doc, documentId, getDoc, getDocs, increment, limit, onSnapshot, orderBy, query, runTransaction, startAfter, where, writeBatch,
+  arrayUnion, collection, doc, documentId, getDoc, getDocs, increment, limit, onSnapshot, orderBy, query, runTransaction, startAfter, where, writeBatch,
   type DocumentData, type DocumentReference, type QueryConstraint, type QueryDocumentSnapshot, type Unsubscribe,
 } from 'firebase/firestore';
 import { db } from '@/services/firebase';
@@ -14,7 +14,7 @@ import { withTimeout } from '@/utils/withTimeout';
 import { planejarEscrita, type DeltaResumo, type Efeitos, type PlanoDeEscrita } from '@/lib/financas/resumo';
 import { lancamentoDaRecorrencia, mesesPendentesDaRecorrencia } from '@/lib/financas/lancamento';
 import { normalizarTransacao } from '@/lib/financas/normalizar';
-import type { Conta, Recorrencia, Transacao } from '@/lib/financas/tipos';
+import type { Aporte, Conta, Recorrencia, Transacao } from '@/lib/financas/tipos';
 import type { MesISO } from '@/lib/financas/datas';
 import { primeiroDiaDoMes, ultimoDiaDoMes } from '@/lib/financas/datas';
 import type { PersonId } from '@/types/database';
@@ -321,15 +321,32 @@ export async function apagarTudo(perfil: PersonId): Promise<void> {
 
 // ---- Metas ---------------------------------------------------------------------------------
 
-/** Remove um aporte do histórico e devolve o valor ao "guardado", tudo na mesma transação. */
-export async function removerAporte(perfil: PersonId, metaId: string, aporteId: string): Promise<void> {
+/**
+ * Guarda o aporte na meta e, quando ele tem conta (ver lib/financas/lancamento.ts
+ * `lancamentoDoAporte`), grava também o lançamento (despesa já paga) no mesmo
+ * lote: o dinheiro sai de verdade da conta e do "Sobrou" do mês.
+ */
+export async function aportarComLancamento(perfil: PersonId, metaId: string, aporte: Aporte, transacao: Transacao | null, conhecidos: Conhecidos): Promise<void> {
+  const lote = writeBatch(db);
+  if (transacao) escreverPlano(lote as never, perfil, planejarEscrita({ inserir: [transacao] }), conhecidos);
+  lote.set(docDe(perfil, 'metas', metaId), { guardadoCentavos: increment(aporte.valorCentavos), aportes: arrayUnion(aporte) }, { merge: true });
+  await comTempo(lote.commit());
+}
+
+/**
+ * Remove um aporte do histórico e devolve o valor ao "guardado". Quando o
+ * aporte tinha conta (e, portanto, um lançamento vinculado — mesmo id),
+ * desfaz o lançamento e os efeitos dele (resumo e saldo da conta) na mesma
+ * transação, pra nunca ficar um sem o outro.
+ */
+export async function removerAporte(perfil: PersonId, metaId: string, aporteId: string, conhecidos: Conhecidos): Promise<void> {
   await comTempo(
     runTransaction(db, async (t) => {
       const ref = docDe(perfil, 'metas', metaId);
       const snap = await t.get(ref);
       if (!snap.exists()) return;
       const dados = snap.data();
-      const aportes = Array.isArray(dados.aportes) ? (dados.aportes as { id?: string; valorCentavos?: number }[]) : [];
+      const aportes = Array.isArray(dados.aportes) ? (dados.aportes as { id?: string; valorCentavos?: number; data?: string; contaId?: string }[]) : [];
       const alvo = aportes.find((a) => a.id === aporteId);
       if (!alvo) return;
       const guardado = typeof dados.guardadoCentavos === 'number' ? dados.guardadoCentavos : 0;
@@ -338,6 +355,17 @@ export async function removerAporte(perfil: PersonId, metaId: string, aporteId: 
         { aportes: aportes.filter((a) => a.id !== aporteId), guardadoCentavos: Math.max(0, guardado - (alvo.valorCentavos ?? 0)) },
         { merge: true }
       );
+      if (alvo.contaId && typeof alvo.valorCentavos === 'number' && typeof alvo.data === 'string') {
+        const transacao = normalizarTransacao(alvo.id ?? aporteId, {
+          tipo: 'despesa',
+          valorCentavos: alvo.valorCentavos,
+          data: alvo.data,
+          pago: true,
+          contaId: alvo.contaId,
+          categoriaId: null,
+        });
+        escreverPlano(t as never, perfil, planejarEscrita({ remover: [transacao] }), conhecidos);
+      }
     })
   );
 }

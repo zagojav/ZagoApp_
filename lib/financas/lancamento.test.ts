@@ -4,6 +4,7 @@ import {
   dataDaRecorrencia,
   escolherDoGrupo,
   lancamentoDaRecorrencia,
+  lancamentoDoAporte,
   mesesPendentesDaRecorrencia,
   montarLancamentos,
   pagoPadrao,
@@ -140,5 +141,26 @@ describe('recorrências', () => {
     expect(a.pago).toBe(false); // vence depois de hoje
     const passado: Transacao = lancamentoDaRecorrencia(rec, '2026-11', hoje, null, 1);
     expect(passado.pago).toBe(true);
+  });
+});
+
+describe('aporte de meta vira lançamento', () => {
+  const op = { novoId: () => 'ap1', agora: 1 };
+
+  it('monta despesa já paga, sem categoria, e o aporte com o mesmo id (pra saber o que desfazer)', () => {
+    const { transacao, aporte } = lancamentoDoAporte({ metaNome: 'Viagem', valorCentavos: 5000, contaId: 'c1', data: '2026-12-30' }, op);
+    expect(transacao).toMatchObject({ id: 'ap1', tipo: 'despesa', valorCentavos: 5000, categoriaId: null, contaId: 'c1', pago: true, data: '2026-12-30' });
+    expect(transacao.descricao).toBe('Guardado para Viagem');
+    expect(aporte).toEqual({ id: 'ap1', data: '2026-12-30', valorCentavos: 5000, contaId: 'c1' });
+  });
+
+  it('guarda a semana do desafio 52, quando informada', () => {
+    const { aporte } = lancamentoDoAporte({ metaNome: 'Desafio', valorCentavos: 100, contaId: 'c1', data: '2026-12-30', semana: 3 }, op);
+    expect(aporte.semana).toBe(3);
+  });
+
+  it('sem conta, o aporte não leva contaId (sem lançamento pra desfazer)', () => {
+    const { aporte } = lancamentoDoAporte({ metaNome: 'Viagem', valorCentavos: 100, contaId: null, data: '2026-12-30' }, op);
+    expect(aporte.contaId).toBeUndefined();
   });
 });

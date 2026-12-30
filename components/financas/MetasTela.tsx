@@ -1,6 +1,6 @@
 // Metas: reserva de emergência (em meses de gastos fixos), viagem, carro,
 // livre e o desafio de 52 semanas. Barra de progresso, simulador e aportes.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Radius, Spacing, TAP_TARGET } from '@/constants/design';
 import { useFinancas } from '@/context/FinancasContext';
@@ -9,9 +9,10 @@ import { aporteParaMeta, mesesParaMeta, mesPrevisto, reservaDeEmergencia, totalD
 import { formatarErroFin } from '@/lib/financas/erros';
 import { adicionarMeses, formatarDataBR, mesCurto, mesesEntre, mesDe, ultimosMeses } from '@/lib/financas/datas';
 import { formatarBRL, percentual } from '@/lib/financas/dinheiro';
-import type { Meta, TipoMeta } from '@/lib/financas/tipos';
+import type { Conta, Meta, TipoMeta } from '@/lib/financas/tipos';
 import { toqueDeSucesso } from '@/services/financas/haptico';
 import { showConfirm } from '@/utils/alert';
+import { carregar, salvar as salvarLocal } from '@/utils/storage';
 import { Ajuda, Botao, BarraProgresso, Campo, CampoMoeda, Cartao, Chip, EstadoVazio, Folha, Selo, Texto, Valor } from './ui';
 import { useUi } from './uiContexto';
 
@@ -35,7 +36,7 @@ interface FormMeta {
 
 export function MetasTela() {
   const f = useFinancas();
-  const { tema, tk, metas, resumos, hoje } = f;
+  const { tema, tk, metas, resumos, hoje, contas, perfil } = f;
   const { mostrarAviso } = useUi();
   const [form, setForm] = useState<FormMeta | null>(null);
   const [aportando, setAportando] = useState<Meta | null>(null);
@@ -45,6 +46,17 @@ export function MetasTela() {
   const [ocupado, setOcupado] = useState(false);
 
   const detalhe = metas.find((m) => m.id === detalheId) ?? null;
+
+  // De onde sai o dinheiro do aporte: mesma conta lembrada em Lançar.
+  const contasAtivas = useMemo(() => contas.filter((c) => !c.arquivada), [contas]);
+  const [contaAporte, setContaAporte] = useState<string | null>(null);
+  useEffect(() => {
+    if (contaAporte && contasAtivas.some((c) => c.id === contaAporte)) return;
+    carregar<string>(`fin_ultima_conta_${perfil}`).then((id) => {
+      setContaAporte(id && contasAtivas.some((c) => c.id === id) ? id : (contasAtivas[0]?.id ?? null));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [contasAtivas, perfil]);
 
   // Gastos fixos sugeridos: média do que saiu nos últimos 3 meses com movimento.
   const fixosSugeridos = useMemo(() => {
@@ -79,8 +91,9 @@ export function MetasTela() {
     if (ocupado) return;
     if (valor <= 0) return mostrarAviso({ texto: 'Digite um valor maior que zero.', tom: 'erro' });
     setOcupado(true);
-    const r = await f.aportarNaMeta(meta, valor, semana);
+    const r = await f.aportarNaMeta(meta, valor, contaAporte, semana);
     setOcupado(false);
+    if (r.ok && contaAporte) salvarLocal(`fin_ultima_conta_${perfil}`, contaAporte);
     if (r.ok) {
       toqueDeSucesso();
       setAportando(null);
@@ -202,6 +215,7 @@ export function MetasTela() {
       {/* Aportar */}
       <Folha visivel={aportando !== null} onFechar={() => setAportando(null)} titulo={`Guardar em ${aportando?.nome ?? ''}`}>
         <CampoMoeda rotulo="Quanto você guardou agora" centavos={valorAporte} onChange={setValorAporte} />
+        {contasAtivas.length > 0 ? <SeletorContaAporte contas={contasAtivas} valor={contaAporte} onChange={setContaAporte} /> : null}
         <Botao titulo="Guardar" onPress={() => aportando && aportar(aportando, valorAporte)} carregando={ocupado} />
       </Folha>
 
@@ -222,6 +236,7 @@ export function MetasTela() {
                 <Texto v="pequeno" cor="suave">
                   Toque numa semana para guardar o valor dela. Semana 52 = {formatarBRL(valorDaSemana(52, detalhe.baseSemanalCentavos))}.
                 </Texto>
+                {contasAtivas.length > 0 ? <SeletorContaAporte contas={contasAtivas} valor={contaAporte} onChange={setContaAporte} /> : null}
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                   {Array.from({ length: 52 }, (_, i) => i + 1).map((s) => {
                     const feita = detalhe.aportes.some((a) => a.semana === s);
@@ -311,5 +326,21 @@ export function MetasTela() {
         ) : null}
       </Folha>
     </ScrollView>
+  );
+}
+
+/** De onde sai o dinheiro do aporte: a conta fica marcada, igual em Lançar. */
+function SeletorContaAporte({ contas, valor, onChange }: { contas: Conta[]; valor: string | null; onChange: (id: string) => void }) {
+  return (
+    <View style={{ gap: 6 }}>
+      <Texto v="pequeno" cor="suave">
+        De onde sai
+      </Texto>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.xs }}>
+        {contas.map((c) => (
+          <Chip key={c.id} rotulo={c.nome} ativo={c.id === valor} onPress={() => onChange(c.id)} />
+        ))}
+      </View>
+    </View>
   );
 }

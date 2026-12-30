@@ -6,7 +6,7 @@
 //    código pequeno, log "[FIN]" sem dado pessoal e reversão da tela otimista.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
-import { arrayUnion, increment, type DocumentData, type QueryDocumentSnapshot } from 'firebase/firestore';
+import { increment, type DocumentData, type QueryDocumentSnapshot } from 'firebase/firestore';
 import { useSessao } from '@/context/SessaoContext';
 import { PROFILE_THEMES, type ProfileTheme } from '@/constants/profileTheme';
 import { TOKENS_FINANCAS, type TokensFinancas } from '@/constants/financasTokens';
@@ -15,7 +15,7 @@ import { hojeSP, mesDe, type DataISO, type MesISO } from '@/lib/financas/datas';
 import { traduzirErro, logFin, type ErroFin } from '@/lib/financas/erros';
 import { FILTROS_VAZIOS, ordenarExtrato, passaNosFiltros, type FiltrosExtrato } from '@/lib/financas/extrato';
 import {
-  escolherDoGrupo, MENSAGEM_PROBLEMA, montarLancamentos, validarLancamento, type EntradaLancamento, type EscopoParcela,
+  escolherDoGrupo, lancamentoDoAporte, MENSAGEM_PROBLEMA, montarLancamentos, validarLancamento, type EntradaLancamento, type EscopoParcela,
 } from '@/lib/financas/lancamento';
 import {
   normalizarCategoria, normalizarConfig, normalizarConta, normalizarDivida, normalizarMeta, normalizarOrcamento,
@@ -24,7 +24,7 @@ import {
 import { faturaDaCompra } from '@/lib/financas/fatura';
 import {
   CONFIG_PADRAO, RESUMO_VAZIO,
-  type Aporte, type Categoria, type ConfigFinancas, type Conta, type Divida, type Meta, type Orcamento, type Recorrencia, type ResumoMensal, type Transacao,
+  type Categoria, type ConfigFinancas, type Conta, type Divida, type Meta, type Orcamento, type Recorrencia, type ResumoMensal, type Transacao,
 } from '@/lib/financas/tipos';
 import * as repo from '@/services/financas/repositorio';
 import type { PersonId } from '@/types/database';
@@ -123,7 +123,8 @@ interface FinancasCtx {
   salvarOrcamentos: (limites: Record<string, number>) => Promise<Resultado>;
   removerOrcamento: (categoriaId: string) => Promise<Resultado>;
   salvarMeta: (m: Omit<Meta, 'id' | 'guardadoCentavos' | 'aportes'> & { id?: string }) => Promise<Resultado<string>>;
-  aportarNaMeta: (meta: Meta, valorCentavos: number, semana?: number) => Promise<Resultado>;
+  /** `contaId` nulo guarda só na meta (sem lançamento); com conta, cria a despesa paga que tira o dinheiro de lá. */
+  aportarNaMeta: (meta: Meta, valorCentavos: number, contaId: string | null, semana?: number) => Promise<Resultado>;
   removerAporteDaMeta: (meta: Meta, aporteId: string) => Promise<Resultado>;
   excluirMeta: (id: string) => Promise<Resultado>;
   salvarDivida: (d: Omit<Divida, 'id'> & { id?: string }) => Promise<Resultado<string>>;
@@ -681,17 +682,20 @@ function Interno({ perfil, children }: { perfil: PersonId; children: ReactNode }
   );
 
   const aportarNaMeta = useCallback<FinancasCtx['aportarNaMeta']>(
-    (meta, valorCentavos, semana) =>
+    (meta, valorCentavos, contaId, semana) =>
       executar('aporte', async () => {
         if (!Number.isInteger(valorCentavos) || valorCentavos <= 0) throw new Error('Valor inválido');
-        const aporte: Aporte = { id: repo.novoId(perfil, 'metas'), data: hoje, valorCentavos, ...(semana ? { semana } : {}) };
-        await repo.gravarDocumento(perfil, 'metas', meta.id, { guardadoCentavos: increment(valorCentavos), aportes: arrayUnion(aporte) }, true);
+        const { transacao, aporte } = lancamentoDoAporte(
+          { metaNome: meta.nome, valorCentavos, contaId, data: hoje, semana },
+          { novoId: () => repo.novoId(perfil), agora: Date.now() }
+        );
+        await repo.aportarComLancamento(perfil, meta.id, aporte, contaId ? transacao : null, conhecidosRef.current);
       }),
     [perfil, hoje]
   );
 
   const removerAporteDaMeta = useCallback<FinancasCtx['removerAporteDaMeta']>(
-    (meta, aporteId) => executar('remover-aporte', () => repo.removerAporte(perfil, meta.id, aporteId)),
+    (meta, aporteId) => executar('remover-aporte', () => repo.removerAporte(perfil, meta.id, aporteId, conhecidosRef.current)),
     [perfil]
   );
 

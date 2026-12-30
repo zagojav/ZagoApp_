@@ -3,7 +3,7 @@
 import { adicionarMeses, dataMuitoDistante, dataValida, mesDe, montar, partes, diasNoMes, type DataISO, type MesISO } from './datas';
 import { dividirParcelas, MAX_CENTAVOS } from './dinheiro';
 import { faturaDaCompra } from './fatura';
-import type { Conta, Recorrencia, TipoTransacao, Transacao } from './tipos';
+import type { Aporte, Conta, Recorrencia, TipoTransacao, Transacao } from './tipos';
 
 export interface EntradaLancamento {
   tipo: TipoTransacao;
@@ -183,5 +183,44 @@ export function lancamentoDaRecorrencia(rec: Recorrencia, mes: MesISO, hoje: Dat
         : null,
     criadoEm: agora,
   };
+}
+
+export interface EntradaAporte {
+  metaNome: string;
+  valorCentavos: number;
+  /** Null = aporte sem lançamento (compatibilidade com metas que não pedem conta). */
+  contaId: string | null;
+  data: DataISO;
+  /** Semana do desafio de 52 semanas, quando for o caso. */
+  semana?: number;
+}
+
+/**
+ * Aportar numa meta é dinheiro saindo de uma conta: monta a despesa (já paga,
+ * sem categoria) que representa isso e o registro de aporte, com o mesmo id
+ * — assim o aporte sabe qual lançamento desfazer se for removido.
+ */
+export function lancamentoDoAporte(e: EntradaAporte, op: { novoId: () => string; agora: number }): { transacao: Transacao; aporte: Aporte } {
+  const id = op.novoId();
+  const transacao: Transacao = {
+    id,
+    tipo: 'despesa',
+    valorCentavos: e.valorCentavos,
+    data: e.data,
+    descricao: `Guardado para ${e.metaNome}`.slice(0, 80),
+    categoriaId: null,
+    contaId: e.contaId,
+    contaDestinoId: null,
+    pago: true,
+    pagoEm: e.data,
+    parcelaGrupoId: null,
+    parcelaNumero: null,
+    parcelaTotal: null,
+    recorrenciaId: null,
+    mesFatura: null,
+    criadoEm: op.agora,
+  };
+  const aporte: Aporte = { id, data: e.data, valorCentavos: e.valorCentavos, ...(e.semana ? { semana: e.semana } : {}), ...(e.contaId ? { contaId: e.contaId } : {}) };
+  return { transacao, aporte };
 }
 
