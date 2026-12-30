@@ -7,6 +7,7 @@ import { APP_MAX_WIDTH } from '@/constants/design';
 import { AppErrorBoundary } from '@/components/error-boundary';
 import { SessaoProvider } from '@/context/SessaoContext';
 import { GuardaDeSessao } from '@/components/guarda-de-sessao';
+import { VercelSpeedInsights } from '@/components/vercel-speed-insights';
 
 // O Expo Router procura um export chamado `ErrorBoundary` no layout e passa
 // a usá-lo para qualquer erro de renderização abaixo dele. Sem isso, um erro
@@ -37,6 +38,7 @@ export default function RootLayout() {
           </MarketSessionProvider>
         </SessaoProvider>
       </SafeAreaProvider>
+      <VercelSpeedInsights />
     </GestureHandlerRootView>
   );
 }
