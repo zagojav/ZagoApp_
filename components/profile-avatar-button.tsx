@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Image, TouchableOpacity, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFamily } from '@/hooks/useFamily';
+import { otimizarFotoCloudinary } from '@/lib/fotoUrl';
 import { ProfilePhotoUpload } from './ProfilePhotoUpload';
 import { PERSON_PROFILES } from '@/constants/personProfiles';
 import { corDaPessoa } from '@/constants/coresPessoa';
@@ -18,6 +19,7 @@ export function ProfileAvatarButton({ profileId }: ProfileAvatarButtonProps) {
   const [visible, setVisible] = useState(false);
   const profile = PERSON_PROFILES[profileId];
   const member = members.find((m) => m.id === profileId);
+  const foto = otimizarFotoCloudinary(member?.photoUrl);
 
   return (
     <>
@@ -29,7 +31,7 @@ export function ProfileAvatarButton({ profileId }: ProfileAvatarButtonProps) {
         accessibilityRole="button"
         accessibilityLabel={`Trocar foto de ${profile.name}`}
       >
-        <Image source={member?.photoUrl ? { uri: member.photoUrl } : profile.image} style={styles.avatar} />
+        <Image source={foto ? { uri: foto } : profile.image} style={styles.avatar} />
       </TouchableOpacity>
 
       <ProfilePhotoUpload

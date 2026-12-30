@@ -4,6 +4,7 @@ import { DrawerContentScrollView, type DrawerContentComponentProps } from '@reac
 import { router } from 'expo-router';
 import { useActiveProfile } from '@/hooks/useActiveProfile';
 import { useFamily } from '@/hooks/useFamily';
+import { otimizarFotoCloudinary } from '@/lib/fotoUrl';
 import { sairDaSessao } from '@/context/SessaoContext';
 import { PERSON_PROFILES } from '@/constants/personProfiles';
 import { PROFILE_THEMES } from '@/constants/profileTheme';
@@ -18,6 +19,7 @@ export function AppDrawerContent(props: DrawerContentComponentProps) {
   const { members } = useFamily();
   const profile = activeProfileId ? PERSON_PROFILES[activeProfileId] ?? null : null;
   const member = members.find((m) => m.id === activeProfileId);
+  const foto = otimizarFotoCloudinary(member?.photoUrl);
   // Contraste AA: o branco sobre o rosa da Emanuella (#E83E8C) dava 3.8:1.
   // Quando o texto não passa sobre `primary`, o fundo vira o `hover` da
   // mesma paleta (e o destaque do item ativo passa a ser uma sombra).
@@ -61,7 +63,7 @@ export function AppDrawerContent(props: DrawerContentComponentProps) {
           {profile ? (
             <View style={styles.profileRow}>
               <Image
-                source={member?.photoUrl ? { uri: member.photoUrl } : profile.image}
+                source={foto ? { uri: foto } : profile.image}
                 style={[styles.profileAvatar, { borderColor: profile.colors.accent }]}
               />
               <Text style={[styles.logoSubtitle, { color: corTexto }]} numberOfLines={1}>

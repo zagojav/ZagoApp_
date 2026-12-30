@@ -4,6 +4,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/services/firebase';
 import { traduzirErroFoto, uploadToCloudinary } from '@/services/cloudinary';
+import { otimizarFotoCloudinary } from '@/lib/fotoUrl';
 import { Sheet } from '@/constants/design';
 import type { PersonId } from '@/types/database';
 
@@ -32,6 +33,7 @@ export function ProfilePhotoUpload({
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
   const [codigoErro, setCodigoErro] = useState('');
+  const foto = otimizarFotoCloudinary(currentPhotoUrl);
 
   const pickAndUploadImage = async () => {
     if (uploading) return; // trava toque duplo
@@ -93,7 +95,7 @@ export function ProfilePhotoUpload({
           </View>
 
           <Image
-            source={currentPhotoUrl ? { uri: currentPhotoUrl } : fallbackImage}
+            source={foto ? { uri: foto } : fallbackImage}
             style={styles.preview}
           />
 
