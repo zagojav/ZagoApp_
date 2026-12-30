@@ -8,7 +8,8 @@
     "gru1"
   ],
   "env": {
-    "EXPO_DEBUG": "0"
+    "EXPO_DEBUG": "0",
+    "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD": "1"
   },
   "rewrites": [
     {
