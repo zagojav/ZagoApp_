@@ -39,6 +39,13 @@
         { "fieldPath": "contaId", "order": "ASCENDING" },
         { "fieldPath": "mesFatura", "order": "ASCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "resumos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "__name__", "order": "DESCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

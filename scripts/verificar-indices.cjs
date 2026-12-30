@@ -27,6 +27,10 @@ function listarArquivos(dir) {
 
 function textoDoArg(arg) {
   if (ts.isStringLiteralLike(arg)) return arg.text;
+  // documentId() é o campo especial '__name__': só ele entre os campos "normais"
+  // às vezes PRECISA de índice explícito mesmo sozinho (foi o caso do F06 em
+  // produção na coleção `resumos` — o automático não cobriu documentId desc).
+  if (ts.isCallExpression(arg) && ts.isIdentifier(arg.expression) && arg.expression.text === 'documentId') return '__name__';
   if (ts.isIdentifier(arg)) return `$${arg.text}`; // campo dinâmico (ex.: variável solta)
   if (ts.isPropertyAccessExpression(arg)) return `$${arg.getText()}`; // ex.: filtro.campo
   return null;
@@ -71,8 +75,10 @@ function extrairConsultas(arquivo) {
 
 function carregarIndices() {
   const json = JSON.parse(fs.readFileSync(path.join(RAIZ, 'firestore.indexes.json'), 'utf8'));
-  return json.indexes.map((idx) => new Set(idx.fields.map((f) => f.fieldPath)));
+  return json.indexes;
 }
+
+const DIRECAO = { asc: 'ASCENDING', desc: 'DESCENDING' };
 
 function main() {
   const indices = carregarIndices();
@@ -81,11 +87,33 @@ function main() {
 
   for (const arquivo of arquivos) {
     for (const grupo of extrairConsultas(arquivo)) {
-      const camposDistintos = [...new Set(grupo.itens.map((i) => i.campo).filter((c) => !c.startsWith('$documentId')))];
+      const camposDistintos = [...new Set(grupo.itens.map((i) => i.campo))];
+
+      // __name__ (documentId()) é especial: neste projeto já provou precisar de
+      // índice explícito mesmo sozinho (F06 em produção na coleção `resumos`,
+      // dez/2026) — o automático não cobre. Confere a direção exata, não só
+      // se o campo existe em algum índice.
+      if (camposDistintos.length === 1 && camposDistintos[0] === '__name__') {
+        const item = grupo.itens.find((i) => i.campo === '__name__');
+        const direcao = item?.op ? DIRECAO[item.op] : undefined;
+        const coberto = indices.some(
+          (idx) => idx.fields.length === 1 && idx.fields[0].fieldPath === '__name__' && (!direcao || idx.fields[0].order === direcao)
+        );
+        if (!coberto) {
+          problemas.push({
+            nivel: 'erro',
+            arquivo: path.relative(RAIZ, grupo.arquivo),
+            linha: grupo.linha,
+            msg: `orderBy(documentId()${direcao ? `, '${item.op}'` : ''}) sem índice de __name__ ${direcao ?? ''} em firestore.indexes.json (confira também se é a collectionGroup certa)`,
+          });
+        }
+        continue;
+      }
+
       // campo dinâmico (ex.: filtro.campo) conta, mas não dá para saber o nome exato:
       // nesse caso, pula a checagem exata e só avisa pra conferência manual.
       const temDinamico = camposDistintos.some((c) => c.startsWith('$'));
-      if (camposDistintos.length < 2) continue; // 1 campo só: Firestore indexa sozinho
+      if (camposDistintos.length < 2) continue; // 1 campo normal: automático cobre (ver Índices > Automático no Console)
 
       if (temDinamico) {
         problemas.push({
@@ -97,7 +125,10 @@ function main() {
         continue;
       }
 
-      const coberto = indices.some((idx) => camposDistintos.every((c) => idx.has(c)));
+      const coberto = indices.some((idx) => {
+        const camposDoIndice = new Set(idx.fields.map((f) => f.fieldPath));
+        return camposDistintos.every((c) => camposDoIndice.has(c));
+      });
       if (!coberto) {
         problemas.push({
           nivel: 'erro',
