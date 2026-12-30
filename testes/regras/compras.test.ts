@@ -181,3 +181,35 @@ describe('markets', () => {
     await assertSucceeds(deleteDoc(doc(db, 'markets', 'm5')));
   });
 });
+
+describe('priceItems', () => {
+  const item = {
+    familyId: 'familia-zago',
+    productName: 'Arroz',
+    normalizedName: 'arroz',
+    category: 'Grãos',
+    prices: [],
+    createdBy: 'vander',
+  };
+
+  it('a família lê e cria; sem token não lê nem cria', async () => {
+    const db = perfil('vander');
+    await assertSucceeds(setDoc(doc(db, 'priceItems', 'p1'), item));
+    await assertSucceeds(getDoc(doc(db, 'priceItems', 'p1')));
+    await assertFails(setDoc(doc(semToken(), 'priceItems', 'p2'), item));
+    await assertFails(getDoc(doc(semToken(), 'priceItems', 'p1')));
+  });
+
+  it('atualiza só prices/category/updatedAt', async () => {
+    const db = perfil('vander');
+    await assertSucceeds(setDoc(doc(db, 'priceItems', 'p3'), item));
+    await assertSucceeds(updateDoc(doc(db, 'priceItems', 'p3'), { prices: [{ marketId: 'm1', price: 10 }] }));
+    await assertFails(updateDoc(doc(db, 'priceItems', 'p3'), { productName: 'Outro' }));
+  });
+
+  it('apaga', async () => {
+    const db = perfil('vander');
+    await assertSucceeds(setDoc(doc(db, 'priceItems', 'p4'), item));
+    await assertSucceeds(deleteDoc(doc(db, 'priceItems', 'p4')));
+  });
+});

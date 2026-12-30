@@ -15,7 +15,7 @@ export default defineConfig({
       {
         extends: true,
         test: { name: 'regras', include: ['testes/regras/**/*.test.ts'],
-        exclude: ['.claude/**', 'node_modules/**'], testTimeout: 20000, sequence: { concurrent: false } },
+        exclude: ['.claude/**', 'node_modules/**'], testTimeout: 20000, hookTimeout: 30000, sequence: { concurrent: false } },
       },
       // ui -> teste de fumaça das telas de Finanças (react-native-web no servidor).
       {

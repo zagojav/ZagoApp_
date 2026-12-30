@@ -12,6 +12,7 @@ import {
 import { db } from '@/services/firebase';
 import { FAMILY_ID } from '@/constants/personProfiles';
 import { findMatchingProduct, normalizeProductName } from '@/utils/priceParser';
+import { registrarErro, type ErroAmigavel } from '@/utils/erros';
 import type { MarketPrice, PersonId, PriceCategory, PriceItem } from '@/types/database';
 
 export interface SavePriceInput {
@@ -41,6 +42,8 @@ export interface SavePriceResult {
 interface UsePriceItemsResult {
   items: PriceItem[];
   loading: boolean;
+  /** Erro do listener (ex.: sem permissão); a tela mostra em vez de girar pra sempre. */
+  error: ErroAmigavel | null;
   savePrice: (input: SavePriceInput) => Promise<SavePriceResult>;
   deleteItem: (id: string) => Promise<void>;
   removeMarketPrice: (itemId: string, marketId: string) => Promise<void>;
@@ -49,17 +52,27 @@ interface UsePriceItemsResult {
 export function usePriceItems(): UsePriceItemsResult {
   const [items, setItems] = useState<PriceItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<ErroAmigavel | null>(null);
 
   useEffect(() => {
-    const unsubscribe = onSnapshot(collection(db, 'priceItems'), (snapshot) => {
-      const list = snapshot.docs
-        .map((docSnap) => normalizePriceItem(docSnap.id, docSnap.data()))
-        .filter((item) => item.familyId === FAMILY_ID)
-        .sort((a, b) => a.productName.localeCompare(b.productName, 'pt-BR'));
+    setLoading(true);
+    setError(null);
+    const unsubscribe = onSnapshot(
+      collection(db, 'priceItems'),
+      (snapshot) => {
+        const list = snapshot.docs
+          .map((docSnap) => normalizePriceItem(docSnap.id, docSnap.data()))
+          .filter((item) => item.familyId === FAMILY_ID)
+          .sort((a, b) => a.productName.localeCompare(b.productName, 'pt-BR'));
 
-      setItems(list);
-      setLoading(false);
-    });
+        setItems(list);
+        setLoading(false);
+      },
+      (e) => {
+        setError(registrarErro('[PRECOS]', 'ouvir', e, 'carregar'));
+        setLoading(false);
+      }
+    );
     return unsubscribe;
   }, []);
 
@@ -146,7 +159,7 @@ export function usePriceItems(): UsePriceItemsResult {
     [items]
   );
 
-  return { items, loading, savePrice, deleteItem, removeMarketPrice };
+  return { items, loading, error, savePrice, deleteItem, removeMarketPrice };
 }
 
 function normalizePriceItem(id: string, data: Record<string, unknown>): PriceItem {

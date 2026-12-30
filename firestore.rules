@@ -312,6 +312,27 @@ service cloud.firestore {
       allow delete: if membro();
     }
 
+    // --- priceItems ------------------------------------------------------------
+    // Produto com o preço escaneado em cada mercado (array `prices`, um por
+    // mercado). Mesmo problema de `markets`: sem regra nenhuma, sempre negado.
+    match /priceItems/{itemId} {
+      allow read: if membro();
+      allow create: if membro()
+                    && str(request.resource.data.familyId, 100)
+                    && str(request.resource.data.productName, 200)
+                    && request.resource.data.productName.size() > 0
+                    && str(request.resource.data.normalizedName, 200)
+                    && str(request.resource.data.category, 40)
+                    && isPerson(request.resource.data.createdBy)
+                    && request.resource.data.prices is list
+                    && request.resource.data.prices.size() <= 50;
+      allow update: if membro()
+                    && changed().hasOnly(['prices', 'category', 'updatedAt'])
+                    && request.resource.data.prices is list
+                    && request.resource.data.prices.size() <= 50;
+      allow delete: if membro();
+    }
+
     // --- Finanças (privadas por perfil) -------------------------------------
     // Só o token do próprio perfil. Nem anônimo, nem outro perfil da família.
     // Cada documento tem a sua regra (leitura/exclusão: só o dono; gravação:

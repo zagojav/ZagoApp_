@@ -5,6 +5,7 @@ import {
 import { useRouter } from 'expo-router';
 import { useMarketSession } from '@/context/MarketSessionContext';
 import { MarketPickerModal } from '@/components/market/MarketPickerModal';
+import { AvisoErro } from '@/components/aviso-erro';
 import { usePriceItems } from '@/hooks/usePriceItems';
 import {
   groupByMarket, getComparisons, totalPotentialSavings, cheapestPrice,
@@ -30,7 +31,7 @@ export function PriceListView({ bottomInset }: PriceListViewProps) {
   const router = useRouter();
 
   const { market, loading: marketLoading } = useMarketSession();
-  const { items, loading, removeMarketPrice, deleteItem } = usePriceItems();
+  const { items, loading, error, removeMarketPrice, deleteItem } = usePriceItems();
 
   const [tab, setTab] = useState<PriceTab>('mercados');
   const [pickerVisible, setPickerVisible] = useState(false);
@@ -112,7 +113,11 @@ export function PriceListView({ bottomInset }: PriceListViewProps) {
         </TouchableOpacity>
       </View>
 
-      {loading ? (
+      {error ? (
+        <View style={styles.centered}>
+          <AvisoErro erro={error} titulo="Não foi possível carregar os preços" corTexto="#8a3b2b" corFundo="#fbeae8" />
+        </View>
+      ) : loading ? (
         <View style={styles.centered}>
           <ActivityIndicator color="#c9a876" size="large" />
         </View>
