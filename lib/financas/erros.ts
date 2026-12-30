@@ -87,11 +87,17 @@ export function formatarErroFin(erro: ErroFin): string {
   return `${erro.mensagem} (${sufixo})`;
 }
 
-/** O que vai para o console: etapa e código, nunca valor, descrição ou nome. */
+/**
+ * O que vai para o console: etapa e código, nunca valor, descrição ou nome.
+ * Em failed-precondition a mensagem do Firestore só fala da consulta (ex.:
+ * o link para criar o índice que falta) — por isso é a única em que vale
+ * mandar a mensagem original pro console (nunca pra tela).
+ */
 export function montarLogFin(etapa: string, e: unknown): string {
   const t = traduzirErro(e);
   const bruto = (e as { code?: unknown } | null)?.code;
-  return `[FIN] ${JSON.stringify({ etapa, codigo: t.codigo, firebase: typeof bruto === 'string' ? bruto : undefined })}`;
+  const detalhe = t.codigo === 'F06' && e instanceof Error ? e.message.slice(0, 300) : undefined;
+  return `[FIN] ${JSON.stringify({ etapa, codigo: t.codigo, firebase: typeof bruto === 'string' ? bruto : undefined, detalhe })}`;
 }
 
 export function logFin(etapa: string, e: unknown): void {

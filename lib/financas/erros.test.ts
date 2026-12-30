@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { traduzirErro, formatarErroFin } from './erros';
+import { traduzirErro, formatarErroFin, montarLogFin } from './erros';
 
 describe('traduzirErro', () => {
   it('fala em "carregar" para erro de leitura e "salvar" para erro de escrita, com o mesmo código', () => {
@@ -25,5 +25,17 @@ describe('traduzirErro', () => {
   it('formatarErroFin mostra o código pequeno e o código real do Firebase', () => {
     const erro = traduzirErro({ code: 'failed-precondition' }, 'leitura');
     expect(formatarErroFin(erro)).toBe('Não foi possível carregar agora. Tente de novo em instantes. (F06 · failed-precondition)');
+  });
+});
+
+describe('montarLogFin', () => {
+  it('em failed-precondition (F06), manda a mensagem original do Firestore pro console (só lá, nunca pra tela)', () => {
+    const e = Object.assign(new Error('The query requires an index. You can create it here: https://console.firebase.google.com/...'), { code: 'failed-precondition' });
+    expect(montarLogFin('ouvir-resumos', e)).toContain('console.firebase.google.com');
+  });
+
+  it('em outros códigos, não manda a mensagem original (só etapa e código)', () => {
+    const e = Object.assign(new Error('detalhe que não deve vazar'), { code: 'permission-denied' });
+    expect(montarLogFin('ouvir-resumos', e)).not.toContain('detalhe que não deve vazar');
   });
 });
