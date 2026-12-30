@@ -156,3 +156,28 @@ describe('price_history com priceCents', () => {
     await assertSucceeds(deleteDoc(doc(db, 'price_history', 'a')));
   });
 });
+
+describe('markets', () => {
+  const mercado = { familyId: 'familia-zago', name: 'Sonda' };
+
+  it('a família lê e cria; sem token não lê nem cria', async () => {
+    const db = perfil('vander');
+    await assertSucceeds(setDoc(doc(db, 'markets', 'm1'), mercado));
+    await assertSucceeds(getDoc(doc(db, 'markets', 'm1')));
+    await assertFails(setDoc(doc(semToken(), 'markets', 'm2'), mercado));
+    await assertFails(getDoc(doc(semToken(), 'markets', 'm1')));
+  });
+
+  it('recusa sem nome, aceita sem localização', async () => {
+    const db = perfil('vander');
+    await assertFails(setDoc(doc(db, 'markets', 'm3'), { ...mercado, name: '' }));
+    await assertSucceeds(setDoc(doc(db, 'markets', 'm4'), { ...mercado, location: 'Barueri' }));
+  });
+
+  it('não edita, só apaga', async () => {
+    const db = perfil('vander');
+    await assertSucceeds(setDoc(doc(db, 'markets', 'm5'), mercado));
+    await assertFails(updateDoc(doc(db, 'markets', 'm5'), { name: 'Outro' }));
+    await assertSucceeds(deleteDoc(doc(db, 'markets', 'm5')));
+  });
+});

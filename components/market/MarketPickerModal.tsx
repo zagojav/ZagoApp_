@@ -17,7 +17,7 @@ interface MarketPickerModalProps {
  * sem mercado na sessão, e pelo botão "Trocar" a qualquer momento.
  */
 export function MarketPickerModal({ visible, onClose, onSelected }: MarketPickerModalProps) {
-  const { markets, loading, addMarket } = useMarkets();
+  const { markets, loading, error: erroMercados, addMarket } = useMarkets();
   const { market: currentMarket, setMarket } = useMarketSession();
 
   const [adding, setAdding] = useState(false);
@@ -84,7 +84,12 @@ export function MarketPickerModal({ visible, onClose, onSelected }: MarketPicker
           </View>
 
           <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
-            {loading ? (
+            {erroMercados ? (
+              <View style={styles.errorBox} accessibilityRole="alert">
+                <Text style={styles.errorText}>{erroMercados.mensagem}</Text>
+                <Text style={styles.errorCode}>código: {erroMercados.codigo}</Text>
+              </View>
+            ) : loading ? (
               <ActivityIndicator color="#c9a876" style={styles.loader} />
             ) : (
               <>
@@ -194,6 +199,9 @@ const styles = StyleSheet.create({
   list: { paddingHorizontal: 20 },
   listContent: { paddingVertical: 16, gap: 10 },
   loader: { paddingVertical: 30 },
+  errorBox: { backgroundColor: '#fbeae8', borderRadius: 12, padding: 14, marginBottom: 10 },
+  errorText: { fontSize: 13, color: '#c0392b', lineHeight: 18 },
+  errorCode: { fontSize: 11, color: '#c0392b', marginTop: 4 },
   empty: { fontSize: 13, color: '#999', fontStyle: 'italic', textAlign: 'center', paddingVertical: 16 },
   marketRow: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',

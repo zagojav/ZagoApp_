@@ -3,11 +3,14 @@ import { collection, onSnapshot, addDoc, deleteDoc, doc, serverTimestamp } from 
 import { db } from '@/services/firebase';
 import { FAMILY_ID } from '@/constants/personProfiles';
 import { normalizeProductName } from '@/utils/priceParser';
+import { registrarErro, type ErroAmigavel } from '@/utils/erros';
 import type { Market } from '@/types/database';
 
 interface UseMarketsResult {
   markets: Market[];
   loading: boolean;
+  /** Erro do listener (ex.: sem permissão); o modal mostra em vez de girar pra sempre. */
+  error: ErroAmigavel | null;
   /** Devolve o mercado criado (ou o já existente com o mesmo nome). */
   addMarket: (name: string, location: string) => Promise<Market>;
   deleteMarket: (id: string) => Promise<void>;
@@ -16,17 +19,27 @@ interface UseMarketsResult {
 export function useMarkets(): UseMarketsResult {
   const [markets, setMarkets] = useState<Market[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<ErroAmigavel | null>(null);
 
   useEffect(() => {
-    const unsubscribe = onSnapshot(collection(db, 'markets'), (snapshot) => {
-      const list = snapshot.docs
-        .map((docSnap) => normalizeMarket(docSnap.id, docSnap.data()))
-        .filter((market) => market.familyId === FAMILY_ID)
-        .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+    setLoading(true);
+    setError(null);
+    const unsubscribe = onSnapshot(
+      collection(db, 'markets'),
+      (snapshot) => {
+        const list = snapshot.docs
+          .map((docSnap) => normalizeMarket(docSnap.id, docSnap.data()))
+          .filter((market) => market.familyId === FAMILY_ID)
+          .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 
-      setMarkets(list);
-      setLoading(false);
-    });
+        setMarkets(list);
+        setLoading(false);
+      },
+      (e) => {
+        setError(registrarErro('[MERCADOS]', 'ouvir', e, 'carregar'));
+        setLoading(false);
+      }
+    );
     return unsubscribe;
   }, []);
 
@@ -59,7 +72,7 @@ export function useMarkets(): UseMarketsResult {
     await deleteDoc(doc(db, 'markets', id));
   }, []);
 
-  return { markets, loading, addMarket, deleteMarket };
+  return { markets, loading, error, addMarket, deleteMarket };
 }
 
 function normalizeMarket(id: string, data: Record<string, unknown>): Market {

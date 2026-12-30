@@ -296,6 +296,22 @@ service cloud.firestore {
       allow delete: if membro();
     }
 
+    // --- markets ---------------------------------------------------------------
+    // Mercados cadastrados pela família (pra "Estou no Mercado > Preços" e o
+    // escaneamento de preço vinculado a um deles). Nunca teve regra — qualquer
+    // leitura ou escrita vinha negada em produção (permission-denied), travando
+    // o modal "Qual mercado você está agora?" num loading infinito.
+    match /markets/{marketId} {
+      allow read: if membro();
+      allow create: if membro()
+                    && str(request.resource.data.familyId, 100)
+                    && str(request.resource.data.name, 100)
+                    && request.resource.data.name.size() > 0
+                    && strOrNull(request.resource.data.get('location', null), 100);
+      allow update: if false;
+      allow delete: if membro();
+    }
+
     // --- Finanças (privadas por perfil) -------------------------------------
     // Só o token do próprio perfil. Nem anônimo, nem outro perfil da família.
     // Cada documento tem a sua regra (leitura/exclusão: só o dono; gravação:
