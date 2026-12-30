@@ -7,6 +7,7 @@ import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestE
 import { doc, increment, setDoc, writeBatch, getDoc, deleteDoc, updateDoc } from 'firebase/firestore';
 import { montarLancamentos } from '@/lib/financas/lancamento';
 import { efeitosDaTransacao } from '@/lib/financas/resumo';
+import { GRAVACOES } from '@/lib/financas/diagnostico';
 
 let ambiente: RulesTestEnvironment;
 
@@ -133,5 +134,16 @@ describe('resumos, contas, categorias, orçamentos, metas, dívidas, recorrênci
     await assertFails(setDoc(dados(db, 'qualquer', 'x'), { a: 1 }));
     await assertFails(setDoc(doc(db, 'usuarios', 'vander', 'financas', 'outro'), { a: 1 }));
     await assertFails(setDoc(doc(db, 'usuarios', 'vander', 'financas', 'dados', 'transacoes', 'tx', 'sub', 'y'), { a: 1 }));
+  });
+});
+
+describe('tela Diagnóstico: os dados de teste de cada gravação passam nas regras', () => {
+  it('cria e apaga o registro de teste de cada coleção, do jeito que o Diagnóstico faz', async () => {
+    const db = perfil('vander');
+    for (const item of GRAVACOES) {
+      const ref = dados(db, item.id, item.docId);
+      await assertSucceeds(setDoc(ref, item.dados));
+      await assertSucceeds(deleteDoc(ref));
+    }
   });
 });

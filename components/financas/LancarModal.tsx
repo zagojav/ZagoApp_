@@ -6,6 +6,7 @@ import { APP_MAX_WIDTH, Radius, Spacing, TAP_TARGET } from '@/constants/design';
 import { useFinancas } from '@/context/FinancasContext';
 import { adicionarDias, dataMuitoDistante, diaDe, formatarDataBR, type DataISO } from '@/lib/financas/datas';
 import { centavosDosDigitos, digitar, digitosDosCentavos, dividirParcelas, formatarBRL } from '@/lib/financas/dinheiro';
+import { formatarErroFin } from '@/lib/financas/erros';
 import { MENSAGEM_PROBLEMA, validarLancamento, type EscopoParcela } from '@/lib/financas/lancamento';
 import type { TipoTransacao } from '@/lib/financas/tipos';
 import { toqueDeSucesso, toqueLeve } from '@/services/financas/haptico';
@@ -149,7 +150,7 @@ export function LancarConteudo({ config, onFechar }: { config: AbrirLancar; onFe
         onFechar();
         mostrarAviso({ texto: 'Alterações salvas' });
       } else {
-        setErro(`${r.erro.mensagem} (${r.erro.codigo})`);
+        setErro(formatarErroFin(r.erro));
       }
     } else {
       const r = await f.lancar(e);
@@ -164,12 +165,12 @@ export function LancarConteudo({ config, onFechar }: { config: AbrirLancar; onFe
             onPress: async () => {
               const d = await f.desfazerCriacao(txs);
               if (d.ok && e.repetir && txs[0]?.recorrenciaId) await f.excluirRecorrencia(txs[0].recorrenciaId);
-              mostrarAviso(d.ok ? { texto: 'Lançamento desfeito' } : { texto: `${d.erro.mensagem} (${d.erro.codigo})`, tom: 'erro' });
+              mostrarAviso(d.ok ? { texto: 'Lançamento desfeito' } : { texto: formatarErroFin(d.erro), tom: 'erro' });
             },
           },
         });
       } else {
-        setErro(`${r.erro.mensagem} (${r.erro.codigo})`);
+        setErro(formatarErroFin(r.erro));
       }
     }
     setSalvando(false);
@@ -240,12 +241,12 @@ export function LancarConteudo({ config, onFechar }: { config: AbrirLancar; onFe
           rotulo: 'Desfazer',
           onPress: async () => {
             const d = await f.restaurar(removidas);
-            mostrarAviso(d.ok ? { texto: 'Lançamento de volta' } : { texto: `${d.erro.mensagem} (${d.erro.codigo})`, tom: 'erro' });
+            mostrarAviso(d.ok ? { texto: 'Lançamento de volta' } : { texto: formatarErroFin(d.erro), tom: 'erro' });
           },
         },
       });
     } else {
-      setErro(`${r.erro.mensagem} (${r.erro.codigo})`);
+      setErro(formatarErroFin(r.erro));
     }
     setSalvando(false);
     travado.current = false;

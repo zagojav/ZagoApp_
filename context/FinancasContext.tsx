@@ -6,7 +6,7 @@
 //    código pequeno, log "[FIN]" sem dado pessoal e reversão da tela otimista.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
-import { arrayUnion, increment, type QueryDocumentSnapshot } from 'firebase/firestore';
+import { arrayUnion, increment, type DocumentData, type QueryDocumentSnapshot } from 'firebase/firestore';
 import { useSessao } from '@/context/SessaoContext';
 import { PROFILE_THEMES, type ProfileTheme } from '@/constants/profileTheme';
 import { TOKENS_FINANCAS, type TokensFinancas } from '@/constants/financasTokens';
@@ -30,6 +30,31 @@ import * as repo from '@/services/financas/repositorio';
 import type { PersonId } from '@/types/database';
 
 export type Resultado<T = void> = { ok: true; valor: T } | { ok: false; erro: ErroFin };
+
+/** Erro de UM listener (qual consulta falhou, pronto pra mostrar na tela). */
+export interface ErroDeCarregamento extends ErroFin {
+  etapa: string;
+  etapaRotulo: string;
+}
+
+/** As 9 consultas que precisam carregar para a aba sair do "carregando". */
+const ETAPAS_DE_CARREGAMENTO = ['config', 'contas', 'categorias', 'resumos', 'orcamentos', 'metas', 'dividas', 'recorrencias', 'pendentes'] as const;
+/** Pseudo-etapa do aviso "ainda carregando depois de 10s" (não é uma consulta específica). */
+const ETAPA_GERAL = '__geral__';
+/** Nome amigável de cada etapa que pode dar erro, na ordem em que o aviso deve priorizar. */
+const ROTULO_DA_ETAPA: Record<string, string> = {
+  config: 'Preferências',
+  contas: 'Contas',
+  categorias: 'Categorias',
+  resumos: 'Resumo do mês',
+  orcamentos: 'Orçamentos',
+  metas: 'Metas',
+  dividas: 'Dívidas',
+  recorrencias: 'Repetições',
+  pendentes: 'Contas a pagar e a receber',
+  'base-padrao': 'Categorias iniciais',
+};
+const ORDEM_DE_EXIBICAO = [...ETAPAS_DE_CARREGAMENTO, 'base-padrao'];
 
 export interface EntradaNovoLancamento extends EntradaLancamento {
   /** "Repetir todo mês": cria uma recorrência junto. */
@@ -55,7 +80,9 @@ interface FinancasCtx {
   tk: TokensFinancas;
   hoje: DataISO;
   carregando: boolean;
-  erro: ErroFin | null;
+  erro: ErroDeCarregamento | null;
+  /** Tenta de novo só a consulta que falhou (ou, sem uma específica, tudo que ainda não carregou). */
+  tentarNovamente: () => void;
 
   config: ConfigFinancas;
   contas: Conta[];
@@ -150,7 +177,22 @@ function Interno({ perfil, children }: { perfil: PersonId; children: ReactNode }
   const [hoje, setHoje] = useState<DataISO>(() => hojeSP());
   const [mes, setMes] = useState<MesISO>(() => mesDe(hojeSP()));
   const [prontos, setProntos] = useState<Record<string, boolean>>({});
-  const [erro, setErro] = useState<ErroFin | null>(null);
+  // Um erro por consulta: uma que falha não esconde nem derruba as outras.
+  const [errosPorEtapa, setErrosPorEtapa] = useState<Record<string, ErroFin | null>>({});
+  const retentarRef = useRef<Record<string, () => Promise<void>>>({});
+
+  const marcarOk = useCallback((etapa: string) => {
+    setProntos((p) => (p[etapa] ? p : { ...p, [etapa]: true }));
+    setErrosPorEtapa((cur) => (cur[etapa] ? { ...cur, [etapa]: null } : cur));
+  }, []);
+  const marcarErro = useCallback(
+    (etapa: string) => (e: unknown) => {
+      logFin(`ouvir-${etapa}`, e);
+      setErrosPorEtapa((cur) => ({ ...cur, [etapa]: traduzirErro(e) }));
+      setProntos((p) => (p[etapa] ? p : { ...p, [etapa]: true }));
+    },
+    []
+  );
 
   const [config, setConfig] = useState<ConfigFinancas>(CONFIG_PADRAO);
   const [contas, setContas] = useState<Conta[]>([]);
@@ -172,67 +214,92 @@ function Interno({ perfil, children }: { perfil: PersonId; children: ReactNode }
     return () => sub.remove();
   }, []);
 
-  // ---- Um listener por coleção ----
+  // ---- Um listener por coleção (e uma leitura avulsa igual, pro "Tentar de novo" de um só) ----
   useEffect(() => {
-    const marcar = (nome: string) => setProntos((p) => (p[nome] ? p : { ...p, [nome]: true }));
-    const falhou = (etapa: string) => (e: unknown) => {
-      logFin(`ouvir-${etapa}`, e);
-      setErro(traduzirErro(e));
-      marcar(etapa);
+    const aplicarConfig = (d: DocumentData | undefined) => { setConfig(normalizarConfig(d)); marcarOk('config'); };
+    const aplicarContas = (ds: { id: string; dados: DocumentData }[]) => { setContas(ds.map((d) => normalizarConta(d.id, d.dados))); marcarOk('contas'); };
+    const aplicarCategorias = (ds: { id: string; dados: DocumentData }[]) => { setCategorias(ds.map((d) => normalizarCategoria(d.id, d.dados))); marcarOk('categorias'); };
+    const aplicarResumos = (ds: { id: string; dados: DocumentData }[]) => {
+      const r: Record<MesISO, ResumoMensal> = {};
+      for (const d of ds) r[d.id] = normalizarResumo(d.dados);
+      setResumos(r);
+      marcarOk('resumos');
     };
-    const cancelar = [
-      repo.ouvirConfig(
-        perfil,
-        (d) => {
-          setConfig(normalizarConfig(d));
-          marcar('config');
-        },
-        falhou('config')
-      ),
-      repo.ouvirColecao(perfil, 'contas', (ds) => { setContas(ds.map((d) => normalizarConta(d.id, d.dados))); marcar('contas'); }, falhou('contas')),
-      repo.ouvirColecao(perfil, 'categorias', (ds) => { setCategorias(ds.map((d) => normalizarCategoria(d.id, d.dados))); marcar('categorias'); }, falhou('categorias')),
-      repo.ouvirColecao(
-        perfil,
-        'resumos',
-        (ds) => {
-          const r: Record<MesISO, ResumoMensal> = {};
-          for (const d of ds) r[d.id] = normalizarResumo(d.dados);
-          setResumos(r);
-          marcar('resumos');
-        },
-        falhou('resumos'),
-        repo.restricaoResumos()
-      ),
-      repo.ouvirColecao(perfil, 'orcamentos', (ds) => { setOrcamentos(ds.map((d) => normalizarOrcamento(d.id, d.dados))); marcar('orcamentos'); }, falhou('orcamentos')),
-      repo.ouvirColecao(perfil, 'metas', (ds) => { setMetas(ds.map((d) => normalizarMeta(d.id, d.dados))); marcar('metas'); }, falhou('metas')),
-      repo.ouvirColecao(perfil, 'dividas', (ds) => { setDividas(ds.map((d) => normalizarDivida(d.id, d.dados))); marcar('dividas'); }, falhou('dividas')),
-      repo.ouvirColecao(perfil, 'recorrencias', (ds) => { setRecorrencias(ds.map((d) => normalizarRecorrencia(d.id, d.dados))); marcar('recorrencias'); }, falhou('recorrencias')),
-      repo.ouvirColecao(
-        perfil,
-        'transacoes',
-        (ds) => { setPendentes(ds.map((d) => normalizarTransacao(d.id, d.dados))); marcar('pendentes'); },
-        falhou('pendentes'),
-        repo.restricaoPendentes()
-      ),
-    ];
-    return () => cancelar.forEach((c) => c());
-  }, [perfil]);
+    const aplicarOrcamentos = (ds: { id: string; dados: DocumentData }[]) => { setOrcamentos(ds.map((d) => normalizarOrcamento(d.id, d.dados))); marcarOk('orcamentos'); };
+    const aplicarMetas = (ds: { id: string; dados: DocumentData }[]) => { setMetas(ds.map((d) => normalizarMeta(d.id, d.dados))); marcarOk('metas'); };
+    const aplicarDividas = (ds: { id: string; dados: DocumentData }[]) => { setDividas(ds.map((d) => normalizarDivida(d.id, d.dados))); marcarOk('dividas'); };
+    const aplicarRecorrencias = (ds: { id: string; dados: DocumentData }[]) => { setRecorrencias(ds.map((d) => normalizarRecorrencia(d.id, d.dados))); marcarOk('recorrencias'); };
+    const aplicarPendentes = (ds: { id: string; dados: DocumentData }[]) => { setPendentes(ds.map((d) => normalizarTransacao(d.id, d.dados))); marcarOk('pendentes'); };
 
-  const carregando = !['config', 'contas', 'categorias', 'resumos', 'orcamentos', 'metas', 'dividas', 'recorrencias', 'pendentes'].every((n) => prontos[n]);
+    const cancelar = [
+      repo.ouvirConfig(perfil, aplicarConfig, marcarErro('config')),
+      repo.ouvirColecao(perfil, 'contas', aplicarContas, marcarErro('contas')),
+      repo.ouvirColecao(perfil, 'categorias', aplicarCategorias, marcarErro('categorias')),
+      repo.ouvirColecao(perfil, 'resumos', aplicarResumos, marcarErro('resumos'), repo.restricaoResumos()),
+      repo.ouvirColecao(perfil, 'orcamentos', aplicarOrcamentos, marcarErro('orcamentos')),
+      repo.ouvirColecao(perfil, 'metas', aplicarMetas, marcarErro('metas')),
+      repo.ouvirColecao(perfil, 'dividas', aplicarDividas, marcarErro('dividas')),
+      repo.ouvirColecao(perfil, 'recorrencias', aplicarRecorrencias, marcarErro('recorrencias')),
+      repo.ouvirColecao(perfil, 'transacoes', aplicarPendentes, marcarErro('pendentes'), repo.restricaoPendentes()),
+    ];
+
+    // Mesmas leituras, uma vez só: é o que o botão "Tentar de novo" de UM cartão chama.
+    retentarRef.current = {
+      config: async () => { try { aplicarConfig(await repo.lerConfigUmaVez(perfil)); } catch (e) { marcarErro('config')(e); } },
+      contas: async () => { try { aplicarContas(await repo.lerColecaoUmaVez(perfil, 'contas')); } catch (e) { marcarErro('contas')(e); } },
+      categorias: async () => { try { aplicarCategorias(await repo.lerColecaoUmaVez(perfil, 'categorias')); } catch (e) { marcarErro('categorias')(e); } },
+      resumos: async () => { try { aplicarResumos(await repo.lerColecaoUmaVez(perfil, 'resumos', repo.restricaoResumos())); } catch (e) { marcarErro('resumos')(e); } },
+      orcamentos: async () => { try { aplicarOrcamentos(await repo.lerColecaoUmaVez(perfil, 'orcamentos')); } catch (e) { marcarErro('orcamentos')(e); } },
+      metas: async () => { try { aplicarMetas(await repo.lerColecaoUmaVez(perfil, 'metas')); } catch (e) { marcarErro('metas')(e); } },
+      dividas: async () => { try { aplicarDividas(await repo.lerColecaoUmaVez(perfil, 'dividas')); } catch (e) { marcarErro('dividas')(e); } },
+      recorrencias: async () => { try { aplicarRecorrencias(await repo.lerColecaoUmaVez(perfil, 'recorrencias')); } catch (e) { marcarErro('recorrencias')(e); } },
+      pendentes: async () => { try { aplicarPendentes(await repo.lerColecaoUmaVez(perfil, 'transacoes', repo.restricaoPendentes())); } catch (e) { marcarErro('pendentes')(e); } },
+    };
+
+    return () => cancelar.forEach((c) => c());
+  }, [perfil, marcarOk, marcarErro]);
+
+  const carregando = !ETAPAS_DE_CARREGAMENTO.every((n) => prontos[n]);
 
   // Se depois de 10 s ainda não carregou (sem rede, por exemplo), avisa em vez de ficar em branco.
   const carregandoRef = useRef(carregando);
   carregandoRef.current = carregando;
   useEffect(() => {
     const t = setTimeout(() => {
-      if (carregandoRef.current) setErro((e) => e ?? traduzirErro({ code: 'timeout' }));
+      if (carregandoRef.current) {
+        setErrosPorEtapa((cur) => (cur[ETAPA_GERAL] ? cur : { ...cur, [ETAPA_GERAL]: traduzirErro({ code: 'timeout' }) }));
+      }
     }, repo.TEMPO_LIMITE_MS);
     return () => clearTimeout(t);
   }, [perfil]);
-  // Carregou depois do aviso de demora: o aviso some.
+  // Carregou depois do aviso de demora: o aviso geral some sozinho (os de cada consulta ficam até ela dar certo).
   useEffect(() => {
-    if (!carregando) setErro((e) => (e && e.tipo === 'tempo' ? null : e));
+    if (!carregando) setErrosPorEtapa((cur) => (cur[ETAPA_GERAL] ? { ...cur, [ETAPA_GERAL]: null } : cur));
   }, [carregando]);
+
+  // Erro a mostrar na tela: a primeira consulta (na ordem em que aparecem) que falhou; se nenhuma
+  // específica falhou, o aviso geral de "ainda carregando".
+  const erro = useMemo<ErroDeCarregamento | null>(() => {
+    for (const etapa of ORDEM_DE_EXIBICAO) {
+      const e = errosPorEtapa[etapa];
+      if (e) return { ...e, etapa, etapaRotulo: ROTULO_DA_ETAPA[etapa] };
+    }
+    const geral = errosPorEtapa[ETAPA_GERAL];
+    return geral ? { ...geral, etapa: ETAPA_GERAL, etapaRotulo: 'Carregamento' } : null;
+  }, [errosPorEtapa]);
+
+  // Sai sozinho assim que os dados chegarem (cada `marcarOk` já limpa o erro da própria consulta);
+  // o botão da tela só precisa chamar isto para refazer exatamente o que falhou. Sem uma consulta
+  // específica registrada (aviso geral, ou a criação das categorias iniciais), refaz tudo que
+  // ainda não carregou — é um fallback seguro, nunca pior do que o botão fazia antes.
+  const tentarNovamente = useCallback(() => {
+    const fn = erro && erro.etapa !== ETAPA_GERAL ? retentarRef.current[erro.etapa] : undefined;
+    if (fn) {
+      fn();
+      return;
+    }
+    Object.values(retentarRef.current).forEach((tentar) => tentar());
+  }, [erro]);
 
   // "Abrir sempre oculto": aplica uma única vez quando a configuração chega.
   useEffect(() => {
@@ -268,7 +335,7 @@ function Interno({ perfil, children }: { perfil: PersonId; children: ReactNode }
       .catch((e) => {
         baseCriada.current = false;
         logFin('base-padrao', e);
-        setErro(traduzirErro(e));
+        setErrosPorEtapa((cur) => ({ ...cur, 'base-padrao': traduzirErro(e) }));
       });
   }, [carregando, config.categoriasCriadas, categorias.length, contas.length, perfil]);
 
@@ -717,7 +784,7 @@ function Interno({ perfil, children }: { perfil: PersonId; children: ReactNode }
   );
 
   const valor: FinancasCtx = {
-    perfil, tema, tk, hoje, carregando, erro,
+    perfil, tema, tk, hoje, carregando, erro, tentarNovamente,
     config, contas, categorias, resumos, orcamentos, metas, dividas, recorrencias, pendentes,
     mes, setMes, oculto, alternarOculto: () => setOculto((o) => !o),
     filtros, setFiltros: setFiltrosEstado, extrato, visiveis, carregarMais, recarregarExtrato,

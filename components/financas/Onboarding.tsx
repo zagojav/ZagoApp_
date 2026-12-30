@@ -7,6 +7,7 @@ import { useFinancas } from '@/context/FinancasContext';
 import { sugerirOrcamentos } from '@/lib/financas/calculos';
 import { mesDe } from '@/lib/financas/datas';
 import { formatarBRL } from '@/lib/financas/dinheiro';
+import { formatarErroFin } from '@/lib/financas/erros';
 import { METODOS, exemploDoMetodo } from '@/lib/financas/metodos';
 import type { MetodoPlanejamento, Recorrencia } from '@/lib/financas/tipos';
 import { toqueDeSucesso } from '@/services/financas/haptico';
@@ -71,7 +72,7 @@ export function Onboarding({ aberto, onFechar }: { aberto: boolean; onFechar: ()
     for (const n of novas) {
       const r = await f.salvarRecorrencia(n);
       if (!r.ok) {
-        setErro(`${r.erro.mensagem} (${r.erro.codigo})`);
+        setErro(formatarErroFin(r.erro));
         setSalvando(false);
         return;
       }
@@ -79,7 +80,7 @@ export function Onboarding({ aberto, onFechar }: { aberto: boolean; onFechar: ()
     }
     const gerou = await f.gerarRecorrenciasAgora(criadas);
     if (!gerou.ok) {
-      setErro(`${gerou.erro.mensagem} (${gerou.erro.codigo})`);
+      setErro(formatarErroFin(gerou.erro));
       setSalvando(false);
       return;
     }
@@ -90,7 +91,7 @@ export function Onboarding({ aberto, onFechar }: { aberto: boolean; onFechar: ()
     const ok = await f.salvarConfig({ onboardingFeito: true, rendaMensalCentavos: renda > 0 ? renda : null, metodo, paguePrimeiroPct: 10 });
     setSalvando(false);
     if (!ok.ok) {
-      setErro(`${ok.erro.mensagem} (${ok.erro.codigo})`);
+      setErro(formatarErroFin(ok.erro));
       return;
     }
     toqueDeSucesso();

@@ -9,6 +9,7 @@ import { gerarAlertas } from '@/lib/financas/alertas';
 import { baseParaGastar, podeGastarPorDia } from '@/lib/financas/calculos';
 import { adicionarDias, diasRestantesNoMes, mesAnterior, mesDe, nomeDoMes, ultimosMeses } from '@/lib/financas/datas';
 import { formatarBRL, percentual } from '@/lib/financas/dinheiro';
+import { calcularResumoDe } from '@/lib/financas/resumo';
 import { RESUMO_VAZIO } from '@/lib/financas/tipos';
 import { Ajuda, Botao, Cartao, EstadoVazio, Skeleton, Texto, Valor } from './ui';
 import { BarrasMensais, Rosca, limitarFatias, type Fatia } from './graficos';
@@ -17,10 +18,15 @@ import { useUi } from './uiContexto';
 
 export function ResumoTela() {
   const f = useFinancas();
-  const { tema, tk, mes, hoje, resumos, orcamentos, categorias, pendentes, metas, config, carregando } = f;
+  const { tema, tk, mes, hoje, resumos, orcamentos, categorias, pendentes, metas, config, carregando, extrato } = f;
   const { abrirLancar } = useUi();
 
-  const r = resumos[mes] ?? RESUMO_VAZIO;
+  // Se o resumo agregado do mês não chegou (ainda carregando ou a consulta falhou), calcula na
+  // hora a partir dos lançamentos do mês já carregados: o Resumo nunca mostra zero tendo lançamento.
+  const extratoDoMes = useMemo(() => extrato.itens.filter((t) => mesDe(t.data) === mes), [extrato.itens, mes]);
+  const resumoReal = resumos[mes];
+  const r = resumoReal ?? (extratoDoMes.length ? calcularResumoDe(extratoDoMes, mes) : RESUMO_VAZIO);
+  const resumoAproximado = !resumoReal && extratoDoMes.length > 0;
   const anterior = resumos[mesAnterior(mes)];
   const ehMesAtual = mes === mesDe(hoje);
   const sobrou = r.entrou - r.saiu;
@@ -95,6 +101,14 @@ export function ResumoTela() {
   return (
     <ScrollView contentContainerStyle={{ padding: Spacing.lg, paddingBottom: 140, gap: Spacing.md }} keyboardShouldPersistTaps="handled">
       <SeletorMes />
+
+      {resumoAproximado ? (
+        <Texto v="pequeno" cor="suave">
+          {extrato.fim
+            ? 'Calculado a partir dos lançamentos deste mês (o resumo salvo não chegou ainda).'
+            : 'Calculado a partir dos lançamentos já carregados deste mês; pode estar incompleto.'}
+        </Texto>
+      ) : null}
 
       {/* Cartão principal */}
       <View

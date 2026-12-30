@@ -17,6 +17,16 @@ vi.mock('react-native-safe-area-context', () => ({
 }));
 vi.mock('expo-haptics', () => ({ impactAsync: async () => {}, notificationAsync: async () => {}, ImpactFeedbackStyle: { Light: 'light' }, NotificationFeedbackType: { Success: 'success' } }));
 vi.mock('@/services/financas/arquivo', () => ({ entregarArquivo: async () => {} }));
+// DiagnosticoTela (dentro de MaisTela) chama o repositório de verdade, que inicializa o Firebase;
+// no teste de fumaça (sem rede, sem env vars) isso não deve nem ser tentado.
+vi.mock('@/services/financas/repositorio', () => ({
+  lerConfigUmaVez: async () => undefined,
+  lerColecaoUmaVez: async () => [],
+  gravarDocumento: async () => {},
+  apagarDocumento: async () => {},
+  restricaoResumos: () => [],
+  restricaoPendentes: () => [],
+}));
 vi.mock('@/utils/storage', () => ({ salvar: async () => {}, carregar: async () => null }));
 vi.mock('react-native-svg', () => {
   const el = (nome: string) => (p: { children?: unknown }) => createElement(nome, null, p.children as never);
@@ -108,6 +118,16 @@ describe('fumaça das telas', () => {
     const html = render(createElement(ResumoTela));
     expect(html).not.toContain('3.570,10');
     expect(html).toContain('••••');
+    atual = falso;
+  });
+
+  it('Resumo calcula sozinho quando o resumo salvo não chegou (lançamentos já carregados)', async () => {
+    atual = { ...falso, resumos: {} as typeof falso.resumos };
+    const { ResumoTela } = await import('@/components/financas/ResumoTela');
+    const html = render(createElement(ResumoTela));
+    // Nunca zerado tendo lançamento carregado: Salário (receita) entra em ENTROU.
+    expect(html).toContain('R$ 5.000,00');
+    expect(html).toContain('Calculado a partir dos lançamentos');
     atual = falso;
   });
 

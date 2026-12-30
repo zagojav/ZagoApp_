@@ -6,6 +6,7 @@ import { Radius, Spacing, TAP_TARGET } from '@/constants/design';
 import { useFinancas } from '@/context/FinancasContext';
 import { metaAtrasada } from '@/lib/financas/alertas';
 import { aporteParaMeta, mesesParaMeta, mesPrevisto, reservaDeEmergencia, totalDoDesafio52, valorDaSemana } from '@/lib/financas/calculos';
+import { formatarErroFin } from '@/lib/financas/erros';
 import { adicionarMeses, formatarDataBR, mesCurto, mesesEntre, mesDe, ultimosMeses } from '@/lib/financas/datas';
 import { formatarBRL, percentual } from '@/lib/financas/dinheiro';
 import type { Meta, TipoMeta } from '@/lib/financas/tipos';
@@ -71,7 +72,7 @@ export function MetasTela() {
       toqueDeSucesso();
       setForm(null);
       mostrarAviso({ texto: 'Meta criada' });
-    } else mostrarAviso({ texto: `${r.erro.mensagem} (${r.erro.codigo})`, tom: 'erro' });
+    } else mostrarAviso({ texto: formatarErroFin(r.erro), tom: 'erro' });
   }
 
   async function aportar(meta: Meta, valor: number, semana?: number) {
@@ -85,7 +86,7 @@ export function MetasTela() {
       setAportando(null);
       setValorAporte(0);
       mostrarAviso({ texto: `${formatarBRL(valor)} guardados em ${meta.nome}` });
-    } else mostrarAviso({ texto: `${r.erro.mensagem} (${r.erro.codigo})`, tom: 'erro' });
+    } else mostrarAviso({ texto: formatarErroFin(r.erro), tom: 'erro' });
   }
 
   const status = (m: Meta) => {
@@ -283,7 +284,7 @@ export function MetasTela() {
                     onPress={() =>
                       showConfirm({ title: 'Remover aporte?', message: 'O valor sai do total guardado.', confirmText: 'Remover', destructive: true }, async () => {
                         const r = await f.removerAporteDaMeta(detalhe, a.id);
-                        if (!r.ok) mostrarAviso({ texto: `${r.erro.mensagem} (${r.erro.codigo})`, tom: 'erro' });
+                        if (!r.ok) mostrarAviso({ texto: formatarErroFin(r.erro), tom: 'erro' });
                       })
                     }
                     accessibilityRole="button"
@@ -302,7 +303,7 @@ export function MetasTela() {
                 showConfirm({ title: 'Excluir meta?', message: `"${detalhe.nome}" e o histórico de aportes serão apagados.`, confirmText: 'Excluir', destructive: true }, async () => {
                   const r = await f.excluirMeta(detalhe.id);
                   if (r.ok) setDetalheId(null);
-                  else mostrarAviso({ texto: `${r.erro.mensagem} (${r.erro.codigo})`, tom: 'erro' });
+                  else mostrarAviso({ texto: formatarErroFin(r.erro), tom: 'erro' });
                 })
               }
             />
