@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   collection,
   query,
@@ -13,6 +13,8 @@ import {
 import { db } from '@/services/firebase';
 import { registrarErro, type ErroAmigavel } from '@/utils/erros';
 import { FAMILY_ID } from '@/constants/personProfiles';
+import { dataDoAviso } from '@/lib/lembretes/notificacao';
+import { agendarLembrete, cancelarLembrete } from '@/services/notifications';
 import type { PersonId, Reminder } from '@/types/database';
 
 interface UseRemindersResult {
@@ -77,6 +79,33 @@ export function useReminders(userId: PersonId | null): UseRemindersResult {
 
   const reminders = useMemo(() => all.filter((r) => !r.completed), [all]);
   const completed = useMemo(() => all.filter((r) => r.completed), [all]);
+
+  // Notificação local por data (só Android — ver services/notifications.ts).
+  // Reconcilia a cada mudança: lembrete concluído ou apagado cancela o
+  // aviso; aberto com data futura entendível agenda (ou reagenda, se a
+  // pessoa mudou o assunto ou a data).
+  const agendadosRef = useRef<Record<string, { momento: number; assunto: string }>>({});
+  useEffect(() => {
+    const desejado = new Map(
+      reminders
+        .map((r) => ({ r, momento: dataDoAviso(r.date) }))
+        .filter((x): x is { r: Reminder; momento: Date } => x.momento !== null)
+        .map(({ r, momento }) => [r.id, { momento: momento.getTime(), assunto: r.subject }])
+    );
+    const agendados = agendadosRef.current;
+    for (const [id, atual] of Object.entries(agendados)) {
+      const novo = desejado.get(id);
+      if (!novo || novo.momento !== atual.momento || novo.assunto !== atual.assunto) {
+        cancelarLembrete(id).catch(() => {});
+        delete agendados[id];
+      }
+    }
+    for (const [id, novo] of desejado) {
+      if (agendados[id]) continue; // já está como deveria
+      agendarLembrete(id, novo.assunto, new Date(novo.momento)).catch(() => {});
+      agendados[id] = novo;
+    }
+  }, [reminders]);
 
   const addReminder = useCallback(
     async (subject: string, date: string) => {

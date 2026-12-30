@@ -56,3 +56,35 @@ export async function notifyMissedTask(responsibleName: string, taskTitle: strin
     registrarErro('[NOTIFICACAO]', 'disparar', e);
   }
 }
+
+// Lembrete por data: só Android, onde dá pra agendar um alarme que dispara
+// mesmo com o app fechado (ver lib/lembretes/notificacao.ts). O identifier é
+// o id do próprio lembrete no Firestore, pra cancelar/reagendar ser direto.
+const SUPORTA_LEMBRETE_AGENDADO = Platform.OS === 'android';
+
+export async function agendarLembrete(id: string, assunto: string, momento: Date): Promise<void> {
+  if (!SUPORTA_LEMBRETE_AGENDADO) return;
+  const Notifications = await ensureReady();
+  if (!Notifications) return;
+  try {
+    await Notifications.cancelScheduledNotificationAsync(id).catch(() => {});
+    await Notifications.scheduleNotificationAsync({
+      identifier: id,
+      content: { title: 'Lembrete', body: assunto || '(sem assunto)' },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: momento },
+    });
+  } catch (e) {
+    registrarErro('[NOTIFICACAO]', 'agendar-lembrete', e);
+  }
+}
+
+export async function cancelarLembrete(id: string): Promise<void> {
+  if (!SUPORTA_LEMBRETE_AGENDADO) return;
+  const Notifications = await loadNotifications();
+  if (!Notifications) return;
+  try {
+    await Notifications.cancelScheduledNotificationAsync(id);
+  } catch (e) {
+    registrarErro('[NOTIFICACAO]', 'cancelar-lembrete', e);
+  }
+}
