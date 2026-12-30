@@ -49,7 +49,7 @@ export function DiagnosticoTela() {
         await item.ler(perfil);
         setLeituras((cur) => ({ ...cur, [item.id]: { ok: true } }));
       } catch (e) {
-        setLeituras((cur) => ({ ...cur, [item.id]: { ok: false, texto: formatarErroFin(traduzirErro(e)) } }));
+        setLeituras((cur) => ({ ...cur, [item.id]: { ok: false, texto: formatarErroFin(traduzirErro(e, 'leitura')) } }));
       }
     }
 

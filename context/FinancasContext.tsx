@@ -188,7 +188,7 @@ function Interno({ perfil, children }: { perfil: PersonId; children: ReactNode }
   const marcarErro = useCallback(
     (etapa: string) => (e: unknown) => {
       logFin(`ouvir-${etapa}`, e);
-      setErrosPorEtapa((cur) => ({ ...cur, [etapa]: traduzirErro(e) }));
+      setErrosPorEtapa((cur) => ({ ...cur, [etapa]: traduzirErro(e, 'leitura') }));
       setProntos((p) => (p[etapa] ? p : { ...p, [etapa]: true }));
     },
     []
@@ -267,7 +267,7 @@ function Interno({ perfil, children }: { perfil: PersonId; children: ReactNode }
   useEffect(() => {
     const t = setTimeout(() => {
       if (carregandoRef.current) {
-        setErrosPorEtapa((cur) => (cur[ETAPA_GERAL] ? cur : { ...cur, [ETAPA_GERAL]: traduzirErro({ code: 'timeout' }) }));
+        setErrosPorEtapa((cur) => (cur[ETAPA_GERAL] ? cur : { ...cur, [ETAPA_GERAL]: traduzirErro({ code: 'timeout' }, 'leitura') }));
       }
     }, repo.TEMPO_LIMITE_MS);
     return () => clearTimeout(t);
@@ -381,7 +381,7 @@ function Interno({ perfil, children }: { perfil: PersonId; children: ReactNode }
       .catch((e) => {
         if (meu !== pedido.current) return;
         logFin('extrato', e);
-        setExtrato({ ...EXTRATO_VAZIO, carregando: false, fim: true, erro: traduzirErro(e) });
+        setExtrato({ ...EXTRATO_VAZIO, carregando: false, fim: true, erro: traduzirErro(e, 'leitura') });
       });
     // chaveServidor resume o filtroServidor
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -408,7 +408,7 @@ function Interno({ perfil, children }: { perfil: PersonId; children: ReactNode }
       setExtrato((e) => ({ ...e, itens, cursor, fim, carregandoMais: false }));
     })().catch((e) => {
       logFin('extrato-mais', e);
-      if (meu === pedido.current) setExtrato((x) => ({ ...x, carregandoMais: false, erro: traduzirErro(e) }));
+      if (meu === pedido.current) setExtrato((x) => ({ ...x, carregandoMais: false, erro: traduzirErro(e, 'leitura') }));
     });
   }, [perfil, mes, casam]);
 

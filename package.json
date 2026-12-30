@@ -19,7 +19,8 @@
     "test": "vitest run --project unit",
     "test:ui": "vitest run --project ui",
     "test:regras": "npx --yes firebase-tools@14 emulators:exec --only firestore --project demo-zagoapp \"vitest run --project regras\"",
-    "check:contraste": "node scripts/cor-erro.js --conferir"
+    "check:contraste": "node scripts/cor-erro.js --conferir",
+    "check:indices": "node scripts/verificar-indices.cjs"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
