@@ -273,8 +273,16 @@ aplica, 29 não se aplica).
   vez, pra entrar no perfil Guilherme digitando o PIN. Ainda não pedi.
 
 ## Esperando o Zago (herdado do RELATORIO_NOITE, não mudou)
-- Testar login no iPhone/computador, variáveis do Cloudinary na Vercel,
-  passo 5 (APK novo) e depois 6 e 7 da migração de segurança.
+- Testar login no iPhone/computador, passo 5 (APK novo) e depois 6 e 7 da
+  migração de segurança.
+
+## Ciclo 11: Cloudinary configurado e testado em produção (31/12/2026)
+Variáveis já estavam certas na Vercel (Production). Disparei redeploy
+(commit vazio `e2e836d`), testei upload de foto de perfil em produção
+(POST ao Cloudinary 200, foto nova carregou certo) e restaurei a foto
+original do Zago pelo próprio fluxo do app. Detalhes e um achado de cache
+do CDN logo após o deploy em RELATORIO_QA.md seção 9. Checklist #2 do
+Cloudinary fechado.
 
 Relatório completo da sessão anterior: RELATORIO_NOITE.md. O relatório desta
 missão vai em RELATORIO_QA.md quando o ciclo fechar uma rodada completa.

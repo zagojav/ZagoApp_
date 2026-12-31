@@ -146,9 +146,36 @@ compartilhado (lazy-load de bibliotecas pesadas, por exemplo).
 ## 7. Itens que só você pode fazer
 
 - Testar login no iPhone/computador (herdado da sessão anterior).
-- Variáveis do Cloudinary na Vercel (preset Unsigned) — ainda pendente,
-  não mexi.
 - Passo 5 (APK novo) e depois 6 e 7 da migração de segurança.
+
+## 9. Cloudinary configurado e testado em produção (31/12/2026)
+
+Você configurou as 2 variáveis na Vercel (Production): `EXPO_PUBLIC_CLOUDINARY_
+CLOUD_NAME=abak8cy0` e `EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET=zagoapp_fotos`
+(preset Unsigned). Também adicionei as duas no `.env.local` (não é segredo,
+são públicas por design do upload unsigned).
+
+- **Redeploy**: disparado com um commit vazio (`e2e836d`), mesmo caminho dos
+  outros deploys deste projeto (push no `main` → Vercel builda). Deploy
+  confirmado com sucesso.
+- **Achado no caminho**: logo depois do deploy terminar, o primeiro teste
+  deu erro "O envio de foto ainda não foi ligado no site" (código
+  `foto-sem-config`) mesmo com as variáveis certas no bundle (conferi
+  baixando o JS direto do servidor). Esperei, recarreguei a página com
+  navegação nova e funcionou — parece uma janela curta de cache do CDN da
+  Vercel servindo o HTML/JS antigo logo após o deploy. Se isso acontecer de
+  novo depois de um deploy, só dar um hard reload (Cmd+Shift+R) e esperar
+  um pouco.
+- **Teste de upload em produção**: entrei no Chrome como Guilherme (sessão
+  já estava logada), troquei a foto de perfil por uma imagem de teste —
+  `POST api.cloudinary.com/v1_1/abak8cy0/image/upload` voltou 200, a foto
+  nova carregou com `f_auto,q_auto` certo. Confirma que o preset Unsigned
+  está aceitando upload e o Firestore grava a URL nova (`photoUrl`).
+- **Restaurei sua foto original** (os 2 gatos) usando o mesmo fluxo de
+  upload do app (peguei o arquivo original pela URL antiga e subi de novo
+  pelo app) — nada de mexer direto no Firestore. Confirmei com reload da
+  página que ficou salvo. Checklist do Cloudinary (item 2 do PROGRESSO) está
+  fechado.
 
 ## 8. Como reverter cada mudança deste ciclo
 
