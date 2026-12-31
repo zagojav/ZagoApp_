@@ -276,6 +276,49 @@ aplica, 29 não se aplica).
 - Testar login no iPhone/computador, passo 5 (APK novo) e depois 6 e 7 da
   migração de segurança.
 
+## Ciclo 12: novo APK Android pra Lucas, Emanuella e Renata (31/12/2026)
+Passo 5 da migração de segurança.
+
+1. **Variáveis no ambiente `production` do expo.dev**: estava **vazio**, nada
+   configurado (`eas env:list production` não achou nenhuma). Adicionei as
+   10 que o app usa fora da web (`eas env:set production`, visibilidade
+   `plaintext` por serem públicas por design, mesmo valor do `.env.local`):
+   as 7 do Firebase, `EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME=abak8cy0`,
+   `EXPO_PUBLIC_CLOUDINARY_UPLOAD_PRESET=zagoapp_fotos` e
+   `EXPO_PUBLIC_API_BASE_URL=https://zago-app.vercel.app` (essa já tinha
+   fallback no código, mas deixei explícita). `EXPO_PUBLIC_RECAPTCHA_SITE_
+   KEY` e `EXPO_PUBLIC_USE_FIREBASE_EMULATOR` não entram: são só do build
+   web/emulador, não existem no Android.
+2. **Login por token confirmado**: `utils/pin.ts` usa `/api/entrar` +
+   `signInWithCustomToken` (Fase 0 da migração, já feita antes). Sem
+   `signInAnonymously` em nenhum lugar do código. `services/api.ts` usa
+   `EXPO_PUBLIC_API_BASE_URL` com fallback pra `https://zago-app.vercel.app`
+   (produção) quando a variável não existe — confirmei que ela também
+   ficou certa no ambiente `production` do EAS (item 1).
+3. **versionCode**: gerenciado remoto pelo EAS (`appVersionSource: remote`
+   no `eas.json`), incrementa sozinho a cada build (`autoIncrement: true`).
+   Não precisei editar nada à mão; foi de 2 → 5 ao longo do ciclo (ver
+   achado abaixo, 2 builds extras por causa do ajuste de perfil).
+4. **Achado: perfil `production` nunca tinha sido usado pra build Android**
+   (todo build anterior foi pelo `preview`). Primeiro build com `production`
+   saiu `.aab` (App Bundle), que não dá pra instalar fora da Play Store —
+   não serve pro que foi pedido. Corrigi o `eas.json`
+   (`android.buildType: apk`), mas isso mudou a resolução do ambiente de
+   variáveis pra "preview" (vazio) por causa do `distribution: internal`
+   novo — build cancelado a tempo, antes de sair sem Firebase/Cloudinary.
+   Corrigido com `environment: production` explícito no perfil. Confirmado
+   com `eas config` antes de rodar de novo.
+   **Atenção pro dia de submeter na Play Store (passo 6/7, ainda não
+   feito)**: o perfil `production` agora gera APK (`distribution: internal`),
+   não AAB — rever esse `eas.json` nessa hora, porque a Play Store pede
+   AAB pra apps novos.
+5. **Build final**: `eas-cli build -p android --profile production`,
+   logado como `zago.dev` (sem precisar pedir login), versionCode 5,
+   keystore remoto de sempre (`nDwqII3vdy`). APK:
+   https://expo.dev/artifacts/eas/f0HOQrryY-MSQ6qWw8g195WM-0aZLiDbV9TZDjaLNRw.apk
+   — ainda não testei instalar/abrir (isso é com o Zago, nos aparelhos
+   reais). Passos 6 e 7 continuam não feitos, por pedido.
+
 ## Ciclo 11: Cloudinary configurado e testado em produção (31/12/2026)
 Variáveis já estavam certas na Vercel (Production). Disparei redeploy
 (commit vazio `e2e836d`), testei upload de foto de perfil em produção
